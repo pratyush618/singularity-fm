@@ -1,0 +1,26 @@
+[project]
+name = "singularity"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "alembic>=1.18.3",
+    "asyncpg>=0.31.0",
+    "fastapi[standard]>=0.128.6",
+    "loguru>=0.7.3",
+    "pre-commit>=4.5.1",
+    "psycopg2-binary>=2.9.11",
+    "pyjwt[crypto]>=2.11.0",
+    "sqlalchemy[asyncio]>=2.0.46",
+]
+
+[dependency-groups]
+dev = [
+    "celery-redbeat>=2.3.3",
+    "celery[redis]>=5.3.1",
+    "mypy>=1.19.1",
+    "psycopg2-binary>=2.9.11",
+    "redis>=7.1.1",
+    "ruff>=0.15.0",
+]
