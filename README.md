@@ -265,4 +265,3 @@ self.acquire.tasks.submit("send_email", to="user@example.com")
 
 ---
 
-**Built with ❤️ by the Singularity Team**
