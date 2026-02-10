@@ -7,13 +7,21 @@ requires-python = ">=3.14"
 dependencies = [
     "alembic>=1.18.3",
     "asyncpg>=0.31.0",
+    "click>=8.1.7",
     "fastapi[standard]>=0.128.6",
     "loguru>=0.7.3",
     "pre-commit>=4.5.1",
     "psycopg2-binary>=2.9.11",
     "pyjwt[crypto]>=2.11.0",
+    "requests>=2.32.5",
     "sqlalchemy[asyncio]>=2.0.46",
 ]
+
+[project.scripts]
+scripts = "scripts.cli:main"
+tasks = "tasks.cli:main"
+
+
 
 [dependency-groups]
 dev = [
@@ -25,3 +33,28 @@ dev = [
     "ruff>=0.15.0",
     "types-requests>=2.32.4.20260107",
 ]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+package = true
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "src/common",
+    "src/config",
+    "src/database",
+    "src/dependencies",
+    "src/libs",
+    "src/middlewares",
+    "src/models",
+    "src/schemas",
+    "src/scripts",
+    "src/services",
+    "src/tasks",
+    "src/utils",
+]
+
+

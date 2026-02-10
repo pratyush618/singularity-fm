@@ -11,7 +11,8 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from common import logger
-from common.q import celery_app
+
+# from common.q import celery_app
 from .base_task import TaskWrapper, get_task_registry
 from .notifications import NotificationRegistry
 from .notifications.callback_channel import CallbackChannel
@@ -63,7 +64,7 @@ class TaskRunner:
     """
     self._notification_registry.register(name, channel)
 
-  def discover_tasks(self) -> Dict[str, TaskWrapper]:
+  def discover_tasks(self, register: bool = True) -> Dict[str, TaskWrapper]:
     """Discover all @task-decorated functions in src/tasks/executable/.
 
     Supports two task structures:
@@ -72,6 +73,10 @@ class TaskRunner:
 
     For multi-file tasks, all .py files in the directory are imported,
     allowing the @task decorator in any file to register the task.
+
+    Args:
+      register: Whether to register discovered tasks with Celery (triggers Celery init).
+                Set to False for CLI listing or inspection.
 
     Returns:
       Dictionary mapping task names to their TaskWrapper instances.
@@ -100,11 +105,12 @@ class TaskRunner:
     # Collect all registered tasks
     self.task_map = get_task_registry().copy()
 
-    if self.task_map:
-      logger.info(f"Discovered {len(self.task_map)} task(s)", tasks=list(self.task_map.keys()))
+    if self.task_map and register:
+      logger.debug(f"Discovered {len(self.task_map)} task(s)", tasks=list(self.task_map.keys()))
 
     # Register with Celery
-    self._register_celery_tasks()
+    if register:
+      self._register_celery_tasks()
 
     return self.task_map
 
@@ -143,6 +149,8 @@ class TaskRunner:
 
   def _register_single_task(self, task_name: str, wrapper: TaskWrapper) -> None:
     """Register a single task with Celery."""
+    from common.q import celery_app
+
     runner = self  # capture reference for closure
 
     @celery_app.task(
@@ -245,6 +253,8 @@ class TaskRunner:
       args_count=len(args),
       countdown=_countdown,
     )
+
+    from common.q import celery_app
 
     result = celery_app.send_task(
       task_name,
