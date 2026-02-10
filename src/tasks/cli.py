@@ -64,16 +64,82 @@ def list_tasks():
       return
 
     click.echo(f"Found {len(tasks)} tasks:")
-    click.echo("-" * 60)
-    click.echo(f"{'Name':<25} | {'Description':<30}")
-    click.echo("-" * 60)
+    click.echo("-" * 70)
+    click.echo(f"{'Name':<25} | {'Description':<30} | {'Params':<6}")
+    click.echo("-" * 70)
 
     for name, wrapper in tasks.items():
       desc = (wrapper.description or "").split("\n")[0][:28]
-      click.echo(f"{name:<25} | {desc:<30}")
+      param_count = len([p for p in wrapper.params if p["kind"] not in ("VAR_POSITIONAL", "VAR_KEYWORD")])
+      click.echo(f"{name:<25} | {desc:<30} | {param_count}")
+
+    click.echo()
+    click.echo("Use 'tasks info <task_name>' for parameter details.")
 
   except Exception as e:
     click.echo(f"Error listing tasks: {e}", err=True)
+
+
+# --- Info Command ---
+@cli.command()
+@click.argument("task_name")
+def info(task_name: str):
+  """
+  Show detailed info and parameters for a task.
+
+  Displays the function signature, parameter types, defaults,
+  and task configuration so you know exactly what to pass.
+  """
+  try:
+    from tasks.core.runner import TaskRunner
+
+    runner = TaskRunner()
+    tasks = runner.discover_tasks(register=False)
+
+    wrapper = tasks.get(task_name)
+    if not wrapper:
+      click.echo(f"❌ Task '{task_name}' not found.", err=True)
+      available = list(tasks.keys())
+      if available:
+        click.echo(f"   Available tasks: {', '.join(available)}", err=True)
+      return
+
+    # Header
+    click.echo()
+    click.echo(f"📋  Task: {wrapper.name}")
+    desc = (wrapper.description or "").strip()
+    if desc:
+      click.echo(f"    {desc}")
+    click.echo()
+
+    # Parameters table
+    params = wrapper.params
+    if not params:
+      click.echo("    No parameters.")
+    else:
+      click.echo("    Parameters:")
+      click.echo(f"    {'─' * 50}")
+      click.echo(f"    {'Name':<15} {'Type':<10} {'Required':<10} {'Default':<12}")
+      click.echo(f"    {'─' * 50}")
+      for p in params:
+        if p["kind"] in ("VAR_POSITIONAL", "VAR_KEYWORD"):
+          prefix = "*" if p["kind"] == "VAR_POSITIONAL" else "**"
+          click.echo(f"    {prefix}{p['name']:<14} {p['type']:<10} {'—':<10} {'—':<12}")
+        else:
+          req = "✓" if p["required"] else ""
+          default = repr(p["default"]) if p["default"] is not None else "—"
+          click.echo(f"    {p['name']:<15} {p['type']:<10} {req:<10} {default:<12}")
+
+    # Config
+    click.echo()
+    click.echo("    Config:")
+    notify = ", ".join(wrapper.notify_channels) if wrapper.notify_channels else "none"
+    click.echo(f"      Notifications: {notify}")
+    click.echo(f"      Max Retries: {wrapper.max_retries} | Retry Delay: {wrapper.retry_delay}s | Time Limit: {wrapper.time_limit}s")
+    click.echo()
+
+  except Exception as e:
+    click.echo(f"Error getting task info: {e}", err=True)
 
 
 # --- Create Command ---

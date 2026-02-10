@@ -17,6 +17,7 @@ Usage:
             print(f"Email sent: {result['message_id']}")
 """
 
+import inspect
 from typing import Any, Callable, Dict, List, Optional
 
 
@@ -35,6 +36,7 @@ class TaskWrapper:
     retry_delay: Seconds between retries.
     time_limit: Hard timeout in seconds.
     on_complete_fn: Callback registered via .on_complete decorator.
+    params: Extracted parameter metadata from the function signature.
   """
 
   def __init__(
@@ -57,11 +59,51 @@ class TaskWrapper:
     self.retry_delay = retry_delay
     self.time_limit = time_limit
     self.on_complete_fn: Optional[Callable] = None
+    self.params: List[Dict[str, Any]] = self._extract_params(fn)
 
     # Preserve original function metadata
     self.__name__ = fn.__name__
     self.__doc__ = fn.__doc__
     self.__module__ = fn.__module__
+
+  def _extract_params(self, fn: Callable) -> List[Dict[str, Any]]:
+    """Extract parameter metadata from the function signature.
+
+    Uses inspect.signature to introspect the decorated function and build
+    a list of parameter descriptors. This runs once at decoration time.
+
+    Returns:
+      List of dicts, each with keys: name, type, default, required, kind.
+    """
+    sig = inspect.signature(fn)
+    params = []
+    for pname, param in sig.parameters.items():
+      # Resolve type annotation to a readable string
+      annotation = param.annotation
+      if annotation is inspect.Parameter.empty:
+        type_str = "any"
+      elif hasattr(annotation, "__name__"):
+        type_str = annotation.__name__
+      else:
+        type_str = str(annotation)
+
+      # Resolve default value
+      has_default = param.default is not inspect.Parameter.empty
+      default_val = param.default if has_default else None
+
+      params.append({
+        "name": pname,
+        "type": type_str,
+        "default": default_val,
+        "required": not has_default
+        and param.kind
+        not in (
+          inspect.Parameter.VAR_POSITIONAL,
+          inspect.Parameter.VAR_KEYWORD,
+        ),
+        "kind": param.kind.name,
+      })
+    return params
 
   def on_complete(self, fn: Callable) -> Callable:
     """Decorator to register a completion callback.

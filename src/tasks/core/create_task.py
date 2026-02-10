@@ -66,19 +66,18 @@ from typing import Dict, Any
 from common.logger import logger
 from tasks import task
 
-@task(name="{task_name}")
-def {task_name}(*args, **kwargs) -> Dict[str, Any]:
+@task(name="{task_name}", description="{description}")
+def {task_name}(param: str) -> Dict[str, Any]:
     """
     {description}
+
+    Args:
+        param: TODO — describe this parameter.
     """
-    logger.info("Starting {task_name} task", args=args, kwargs=kwargs)
+    logger.info("Starting {task_name} task", param=param)
 
     # TODO: Implement task logic here
-    # Example:
-    # user_id = kwargs.get("user_id")
-    # result = some_service.process(user_id)
-
-    result = {{"status": "completed", "result": "mock_result"}}
+    result = {{"status": "completed", "param": param}}
 
     return result
 

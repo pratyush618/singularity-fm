@@ -235,9 +235,15 @@ class TaskRunner:
 
     Raises:
       ValueError: If the task_name is not found in the registry.
+      TypeError: If required parameters are missing.
     """
     if task_name not in self.task_map:
       raise ValueError(f"Task '{task_name}' not found. Available tasks: {list(self.task_map.keys())}. Did you forget to import the task module?")
+
+    wrapper = self.task_map[task_name]
+
+    # Validate required params against the task's introspected signature
+    self._validate_params(wrapper, args, kwargs)
 
     # Pack meta and callback into kwargs for Celery serialization
     # Note: _on_complete callable can only work if tasks run in the same process
@@ -271,6 +277,49 @@ class TaskRunner:
 
     return result
 
+  def _validate_params(self, wrapper: TaskWrapper, args: tuple, kwargs: dict) -> None:
+    """Validate submitted arguments against the task's parameter schema.
+
+    Checks that all required parameters are satisfied by the provided
+    positional and keyword arguments. On failure, raises a TypeError
+    with a clear description of the expected parameters.
+    """
+    params = wrapper.params
+    if not params:
+      return
+
+    # Count how many positional-or-keyword params are covered by *args
+    positional_params = [p for p in params if p["kind"] in ("POSITIONAL_ONLY", "POSITIONAL_OR_KEYWORD")]
+    args_covered = min(len(args), len(positional_params))
+
+    # Find required params not satisfied by either args or kwargs
+    missing = []
+    for i, p in enumerate(positional_params):
+      if not p["required"]:
+        continue
+      if i < args_covered:
+        continue  # covered by positional arg
+      if p["name"] in kwargs:
+        continue  # covered by kwarg
+      missing.append(p)
+
+    # Also check keyword-only required params
+    for p in params:
+      if p["kind"] == "KEYWORD_ONLY" and p["required"] and p["name"] not in kwargs:
+        missing.append(p)
+
+    if missing:
+      param_lines = []
+      for p in params:
+        if p["kind"] in ("VAR_POSITIONAL", "VAR_KEYWORD"):
+          continue
+        req = "required" if p["required"] else f"default={p['default']!r}"
+        param_lines.append(f"  {p['name']}: {p['type']} ({req})")
+
+      sig = "\n".join(param_lines)
+      missing_names = ", ".join(m["name"] for m in missing)
+      raise TypeError(f"Task '{wrapper.name}' missing required parameter(s): {missing_names}\nExpected parameters:\n{sig}")
+
   def get_task(self, task_name: str) -> Optional[TaskWrapper]:
     """Get a task wrapper by name for introspection."""
     return self.task_map.get(task_name)
@@ -284,6 +333,30 @@ class TaskRunner:
         "notify_channels": wrapper.notify_channels,
         "max_retries": wrapper.max_retries,
         "time_limit": wrapper.time_limit,
+        "params": wrapper.params,
       }
       for wrapper in self.task_map.values()
     ]
+
+  def get_task_info(self, task_name: str) -> Optional[Dict[str, Any]]:
+    """Get comprehensive info about a task including its parameters.
+
+    Args:
+      task_name: The unique task identifier.
+
+    Returns:
+      Dict with full task metadata, or None if not found.
+    """
+    wrapper = self.task_map.get(task_name)
+    if not wrapper:
+      return None
+    return {
+      "name": wrapper.name,
+      "description": wrapper.description,
+      "params": wrapper.params,
+      "notify_channels": wrapper.notify_channels,
+      "max_retries": wrapper.max_retries,
+      "retry_delay": wrapper.retry_delay,
+      "time_limit": wrapper.time_limit,
+      "has_on_complete": wrapper.on_complete_fn is not None,
+    }
