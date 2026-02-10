@@ -4,7 +4,7 @@ repos:
       # Example Ruff hook (for reference)
       - id: ruff
         name: Ruff (local)
-        entry: python3 -m ruff
+        entry: python -c "import os,sys,subprocess as s;p=next((x for x in ['.venv/Scripts/python.exe','.venv/bin/python'] if os.path.isfile(x)),sys.executable);sys.exit(s.call([p,'-m','ruff']+sys.argv[1:]))"
         language: system
         pass_filenames: true
         types: [python]
@@ -16,7 +16,7 @@ repos:
       # Local Mypy hook
       - id: mypy
         name: Mypy (local)
-        entry: python3 -m mypy
+        entry: python -c "import os,sys,subprocess as s;p=next((x for x in ['.venv/Scripts/python.exe','.venv/bin/python'] if os.path.isfile(x)),sys.executable);sys.exit(s.call([p,'-m','mypy']+sys.argv[1:]))"
         language: system
         pass_filenames: false
         types: [python]

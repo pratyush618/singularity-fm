@@ -34,12 +34,7 @@ celery_app.conf.update(
   beat_scheduler="redbeat.RedBeatScheduler",
   redbeat_redis_url=settings.celery_broker_url,
   redbeat_key_prefix="celery:beat:",
-  beat_schedule={
-    "process_starter_renewals": {
-      "task": "process_starter_renewals",
-      "schedule": 21600.0,  # 6 hours in seconds
-    },
-  },
+  broker_connection_retry_on_startup=True,
 )
 
 logger.info("Celery application configured successfully")

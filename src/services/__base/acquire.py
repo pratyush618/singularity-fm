@@ -6,6 +6,7 @@ from common.logger import logger
 from common.websocket import WebSocketManager
 from config.settings import Settings, settings
 from database import async_session
+from tasks import TaskRunner
 
 
 class Acquire:
@@ -21,6 +22,8 @@ class Acquire:
     self.cache = Cache()
     self.deps_cache = deps_cache
     self.ws_manager = WebSocketManager()
+    self.tasks = TaskRunner()
+    self.tasks.discover_tasks()
 
   def _register_services(self):
     """Register services."""
