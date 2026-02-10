@@ -1,8 +1,8 @@
-from typing import Optional
+from typing import Any, Optional
 
 import jwt
 from fastapi import HTTPException, Request, WebSocket
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import HTTPBearer
 
 from config.settings import settings
 
@@ -11,11 +11,11 @@ class JWTBearer(HTTPBearer):
   def __init__(self, auto_error: bool = True):
     super().__init__(auto_error=auto_error)
 
-  async def __call__(
+  async def __call__(  # type: ignore[override]
     self,
-    request: Request = None,  # type: ignore
-    websocket: WebSocket = None,  # type: ignore
-  ) -> Optional[HTTPAuthorizationCredentials]:
+    request: Request = None,  # type: ignore[assignment]
+    websocket: WebSocket = None,  # type: ignore[assignment]
+  ) -> Optional[dict[str, Any]]:
     if request:
       credentials = await super().__call__(request)
       if not credentials or credentials.scheme != "Bearer":

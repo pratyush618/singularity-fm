@@ -10,9 +10,9 @@ class Settings(BaseSettings):
   """Settings class."""
 
   environment: str = "dev"  # can be dev | beta | prod
-  database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/postgres" # dummy value
-  celery_broker_url: str = "redis://localhost:6379/0" # dummy value
-  celery_result_backend: str = "redis://localhost:6379/0" # dummy value
+  database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/postgres"  # dummy value
+  celery_broker_url: str = "redis://localhost:6379/0"  # dummy value
+  celery_result_backend: str = "redis://localhost:6379/0"  # dummy value
   jwt_secret: str = "dummy_value"
 
   class Config:
