@@ -5,14 +5,12 @@ This module contains the main application setup.
 import argparse
 from contextlib import asynccontextmanager
 
-import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from common.logger import log as logger
-from config.settings import settings
-from scripts.core.script_runner import run_startup_scripts
 from services.__base.manager import Manager
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
