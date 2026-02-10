@@ -378,10 +378,7 @@ class ServiceProxy:
       async def _remote_call(**kwargs: Any) -> Any:
         async with httpx.AsyncClient(timeout=30.0) as client:
           headers = {"X-RPC-Caller": self._caller}
-          if http_method in ("GET", "DELETE"):
-            response = await client.request(http_method, endpoint, params=kwargs, headers=headers)
-          else:
-            response = await client.request(http_method, endpoint, json=kwargs, headers=headers)
+          response = await client.request(http_method, endpoint, params=kwargs, headers=headers)
           response.raise_for_status()
           return response.json()
 
