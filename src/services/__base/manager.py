@@ -1,3 +1,4 @@
+import asyncio
 import importlib
 import inspect
 import os
@@ -7,6 +8,7 @@ from fastapi import APIRouter, FastAPI, WebSocket
 
 from common.logger import log as logger
 from .acquire import Acquire
+from .rpc import get_registry
 
 
 # TODO: clean the manager class
@@ -36,6 +38,7 @@ class Manager:
     if not os.path.exists(self.mws_dir):
       raise FileNotFoundError(f"Middlewares directory not found: {self.mws_dir}")
     self.ws_routes: Dict[str, Type] = {}
+    self._rpc_pending: list[tuple[str, Any, list[str]]] = []  # (name, instance, path_segments)
 
   def register_services(self) -> None:
     """
@@ -43,6 +46,7 @@ class Manager:
     Recursively scans all directories under services_dir and registers any service.py files found.
     """
     self._register_services_recursive(self.services_dir, [])
+    self._init_rpc()
 
   def _register_services_recursive(self, current_dir: str, path_segments: list[str]) -> None:
     """
@@ -92,6 +96,11 @@ class Manager:
           service_instance = service_class(acquire=self.acquire)
         else:
           service_instance = service_class()
+
+        # Collect RPC-exposed services for registration after all are loaded
+        if getattr(service_class, "rpc_exposed", False):
+          service_name = path_segments[-1]
+          self._rpc_pending.append((service_name, service_instance, list(path_segments)))
 
         # Create tag name from the service name (last path segment, capitalized)
         tag_name = path_segments[-1].replace("_", " ").title()
@@ -161,6 +170,36 @@ class Manager:
           logger.info(f"Middleware class not found: {mw_name}")
       else:
         logger.info(f"Not a valid middleware: {mw_path}")
+
+  def _init_rpc(self) -> None:
+    """Initialize the RPC registry with all collected rpc_exposed services."""
+    if not self._rpc_pending:
+      return
+
+    registry = get_registry()
+    for name, instance, path_segments in self._rpc_pending:
+      registry.register(name, instance, path_segments)
+
+    # Log the generated spec
+    spec = registry.generate_spec()
+    logger.info(f"RPC: Spec generated for {len(spec['services'])} service(s)")
+
+    # Publish to Redis and discover remote services (async in background)
+    try:
+      loop = asyncio.get_event_loop()
+      if loop.is_running():
+        loop.create_task(self._async_rpc_init(registry))
+      else:
+        loop.run_until_complete(self._async_rpc_init(registry))
+    except RuntimeError:
+      # No event loop available yet, schedule for later
+      logger.info("RPC: Will publish to Redis when event loop is available")
+
+  @staticmethod
+  async def _async_rpc_init(registry: Any) -> None:
+    """Async initialization: publish to Redis and discover remote services."""
+    await registry.publish_to_redis()
+    await registry.discover_remote()
 
   def register_ws_routes(self, router: APIRouter, service_instance: Any, service_name: str) -> None:
     """Register WebSocket routes for a service."""
