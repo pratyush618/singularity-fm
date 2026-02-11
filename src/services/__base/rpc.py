@@ -372,6 +372,33 @@ class _RemoteServiceEntry:
     self.methods = methods
 
 
+# ── Convention-based URL Helper ────────────────────────────────────────
+
+_HTTP_VERBS = frozenset({"get", "post", "put", "delete", "patch"})
+
+
+def _resolve_method_convention(method_name: str, service_name: str, base_url: str) -> tuple[str, str]:
+  """
+  Derive (http_method, full_endpoint_url) from a method name using the naming convention.
+
+  Convention (matches Manager route registration):
+    "get"                → GET  {base_url}/api/{service_name}
+    "post"               → POST {base_url}/api/{service_name}
+    "get_example"        → GET  {base_url}/api/{service_name}/example
+    "post_order_payment" → POST {base_url}/api/{service_name}/order_payment
+  """
+  if method_name in _HTTP_VERBS:
+    return method_name.upper(), f"{base_url}/api/{service_name}"
+
+  for verb in _HTTP_VERBS:
+    prefix = f"{verb}_"
+    if method_name.startswith(prefix):
+      sub_path = method_name[len(prefix):]
+      return verb.upper(), f"{base_url}/api/{service_name}/{sub_path}"
+
+  raise RPCMethodNotFound(service_name, method_name)
+
+
 # ── Proxy Classes ─────────────────────────────────────────────────────
 
 

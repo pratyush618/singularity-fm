@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from common.logger import log as logger
 from services.__base.manager import Manager
+from services.__base.rpc import get_registry
 
 
 @asynccontextmanager
@@ -34,6 +35,12 @@ app.add_middleware(
 manager = Manager(app)
 manager.register_middlewares()
 manager.register_services()
+
+
+@app.get("/_rpc/spec", include_in_schema=False)
+def rpc_spec():
+  """Expose RPC spec for remote service discovery."""
+  return get_registry().generate_spec()
 
 
 def main():
