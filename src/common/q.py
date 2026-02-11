@@ -35,12 +35,7 @@ celery_app.conf.update(
   redbeat_redis_url=settings.celery_broker_url,
   redbeat_key_prefix="celery:beat:",
   broker_connection_retry_on_startup=True,
-  beat_schedule={
-    "rpc-heartbeat": {
-      "task": "rpc.heartbeat",
-      "schedule": 30.0,
-    },
-  },
+  beat_schedule={},
 )
 
 logger.info("Celery application configured successfully")

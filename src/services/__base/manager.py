@@ -1,7 +1,9 @@
+import asyncio
+from contextlib import suppress
 import importlib
 import inspect
 import os
-from typing import Any, Dict, Type
+from typing import Any, Dict, Optional, Type
 
 from fastapi import APIRouter, FastAPI, WebSocket
 
@@ -38,6 +40,7 @@ class Manager:
       raise FileNotFoundError(f"Middlewares directory not found: {self.mws_dir}")
     self.ws_routes: Dict[str, Type] = {}
     self._rpc_pending: list[tuple[str, Any, list[str]]] = []  # (name, instance, path_segments)
+    self._heartbeat_task: Optional[asyncio.Task] = None
 
   def register_services(self) -> None:
     """
@@ -189,20 +192,35 @@ class Manager:
     # Async publishing/discovery is now handled in startup()
     logger.info(f"RPC: Spec generated for {len(spec['services'])} service(s). Waiting for startup...")
 
+  async def _heartbeat_loop(self) -> None:
+    """Periodically refresh RPC registry keys in Redis."""
+    registry = get_registry()
+    while True:
+      await asyncio.sleep(30)
+      try:
+        await registry.publish_to_redis(ttl=60)
+      except Exception as e:
+        logger.warning(f"RPC heartbeat failed: {e}")
+
   async def startup(self) -> None:
-    """Run async startup tasks (RPC publish & discovery)."""
+    """Run async startup tasks (RPC publish, discovery, heartbeat)."""
     logger.info("Manager: Starting up...")
     registry = get_registry()
     try:
-      # Publish with TTL (60s) - refreshed by Celery heartbeat
       await registry.publish_to_redis(ttl=60)
       await registry.discover_remote()
+      self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
+      logger.info("RPC: Heartbeat loop started (30s interval, 60s TTL)")
     except Exception as e:
       logger.error(f"Manager startup failed: {e}")
 
   async def shutdown(self) -> None:
     """Run async shutdown tasks (RPC cleanup)."""
     logger.info("Manager: Shutting down...")
+    if self._heartbeat_task:
+      self._heartbeat_task.cancel()
+      with suppress(asyncio.CancelledError):
+        await self._heartbeat_task
     registry = get_registry()
     try:
       await registry.remove_from_redis()

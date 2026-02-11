@@ -290,6 +290,33 @@ class RPCRegistry:
       except Exception as e:
         logger.warning(f"RPC: Failed to discover remote services: {e}")
 
+  async def discover_single_service(self, service_name: str) -> bool:
+    """Discover a single remote service from Redis on-demand. Returns True if found."""
+    if service_name in self._local:
+      return True
+    async with self._connect_redis() as client:
+      if not client:
+        return False
+      try:
+        key = f"singularity:rpc:services:{service_name}"
+        data = await client.get(key)
+        if data:
+          spec = json.loads(data)
+          self._remote[service_name] = _RemoteServiceEntry(
+            base_url=spec.get("base_url", ""),
+            blacklist=spec.get("blacklist", []),
+            methods=spec.get("methods", {}),
+          )
+          logger.info(
+            f"RPC: Discovered remote service '{service_name}' (on-demand)",
+            base_url=spec.get("base_url"),
+            methods=list(spec.get("methods", {}).keys()),
+          )
+          return True
+      except Exception as e:
+        logger.warning(f"RPC: Failed to discover service '{service_name}': {e}")
+    return False
+
   # ── Proxy ──
 
   def get_proxy(self, caller: str) -> "RPCProxy":
@@ -436,17 +463,45 @@ class ServiceProxy:
 
       return _remote_call
 
-    raise RPCServiceNotFound(self._service_name)
+    # Service not in local or cached remote — try on-demand Redis discovery
+    service_name = self._service_name
+    caller = self._caller
+    registry = self._registry
+
+    async def _lazy_remote_call(**kwargs: Any) -> Any:
+      found = await registry.discover_single_service(service_name)
+      if not found:
+        raise RPCServiceNotFound(service_name)
+
+      remote_entry = registry._remote[service_name]
+      if caller in remote_entry.blacklist:
+        raise RPCAccessDenied(caller, service_name)
+
+      if method_name not in remote_entry.methods:
+        raise RPCMethodNotFound(service_name, method_name)
+
+      method_spec = remote_entry.methods[method_name]
+      endpoint = method_spec.get("endpoint", "")
+      http_method = method_spec.get("http_method", "POST")
+
+      async with httpx.AsyncClient(timeout=30.0) as client:
+        headers = {"X-RPC-Caller": caller}
+        try:
+          logger.info(f"RPC: calling {http_method} {endpoint} params={kwargs}")
+          response = await client.request(http_method, endpoint, params=kwargs, headers=headers)
+          response.raise_for_status()
+          return response.json()
+        except httpx.ConnectError as e:
+          raise RPCServiceUnavailable(service_name, endpoint, detail="Connection failed") from e
+        except httpx.HTTPStatusError as e:
+          raise e
+
+    return _lazy_remote_call
 
   def _check_blacklist(self, blacklist: list[str]) -> None:
     """Raise RPCAccessDenied if caller is blacklisted."""
     if self._caller in blacklist:
       raise RPCAccessDenied(self._caller, self._service_name)
-
-
-# ── Module-level Singleton & Public API ───────────────────────────────
-
-_registry = RPCRegistry()
 
 
 # ── Descriptors ───────────────────────────────────────────────────────
