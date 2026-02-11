@@ -15,8 +15,10 @@ from services.__base.manager import Manager
 @asynccontextmanager
 async def lifespan(app: FastAPI):
   # Startup
+  await manager.startup()
   yield
   # Shutdown
+  await manager.shutdown()
 
 
 app = FastAPI(lifespan=lifespan)

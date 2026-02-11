@@ -1,4 +1,3 @@
-import asyncio
 import importlib
 import inspect
 import os
@@ -97,6 +96,9 @@ class Manager:
         else:
           service_instance = service_class()
 
+        # Inject service name to enable rpc.remote() usage
+        service_instance._service_name = path_segments[-1]
+
         # Collect RPC-exposed services for registration after all are loaded
         if getattr(service_class, "rpc_exposed", False):
           service_name = path_segments[-1]
@@ -184,22 +186,28 @@ class Manager:
     spec = registry.generate_spec()
     logger.info(f"RPC: Spec generated for {len(spec['services'])} service(s)")
 
-    # Publish to Redis and discover remote services (async in background)
-    try:
-      loop = asyncio.get_event_loop()
-      if loop.is_running():
-        loop.create_task(self._async_rpc_init(registry))
-      else:
-        loop.run_until_complete(self._async_rpc_init(registry))
-    except RuntimeError:
-      # No event loop available yet, schedule for later
-      logger.info("RPC: Will publish to Redis when event loop is available")
+    # Async publishing/discovery is now handled in startup()
+    logger.info(f"RPC: Spec generated for {len(spec['services'])} service(s). Waiting for startup...")
 
-  @staticmethod
-  async def _async_rpc_init(registry: Any) -> None:
-    """Async initialization: publish to Redis and discover remote services."""
-    await registry.publish_to_redis()
-    await registry.discover_remote()
+  async def startup(self) -> None:
+    """Run async startup tasks (RPC publish & discovery)."""
+    logger.info("Manager: Starting up...")
+    registry = get_registry()
+    try:
+      # Publish with TTL (60s) - refreshed by Celery heartbeat
+      await registry.publish_to_redis(ttl=60)
+      await registry.discover_remote()
+    except Exception as e:
+      logger.error(f"Manager startup failed: {e}")
+
+  async def shutdown(self) -> None:
+    """Run async shutdown tasks (RPC cleanup)."""
+    logger.info("Manager: Shutting down...")
+    registry = get_registry()
+    try:
+      await registry.remove_from_redis()
+    except Exception as e:
+      logger.error(f"Manager shutdown failed: {e}")
 
   def register_ws_routes(self, router: APIRouter, service_instance: Any, service_name: str) -> None:
     """Register WebSocket routes for a service."""

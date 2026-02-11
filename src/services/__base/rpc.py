@@ -12,6 +12,7 @@ Usage:
 """
 
 import asyncio
+from contextlib import asynccontextmanager
 import inspect
 import json
 from typing import Any, Optional
@@ -43,6 +44,17 @@ class RPCServiceNotFound(RPCError):
 
   def __init__(self, service: str):
     super().__init__(f"RPC service not found: '{service}'")
+    self.service = service
+
+
+class RPCServiceUnavailable(RPCError):
+  """Target service is reachable but returned an error or connection failed."""
+
+  def __init__(self, service: str, url: str, detail: str = ""):
+    msg = f"RPC service '{service}' unavailable at '{url}'"
+    if detail:
+      msg += f": {detail}"
+    super().__init__(msg)
     self.service = service
 
 
@@ -187,71 +199,96 @@ class RPCRegistry:
 
   # ── Redis Publishing / Discovery ──
 
-  async def publish_to_redis(self) -> None:
-    """Publish local RPC specs to shared Redis."""
+  @asynccontextmanager
+  async def _connect_redis(self):
+    """Async context manager for Redis connection handling."""
     try:
       import redis.asyncio as aioredis
     except ImportError:
-      logger.warning("RPC: redis package not available, skipping publish")
+      logger.warning("RPC: redis package not available")
+      yield None
       return
 
+    client = aioredis.from_url(settings.celery_broker_url, decode_responses=True)
     try:
-      client = aioredis.from_url(settings.celery_broker_url, decode_responses=True)
-      spec = self.generate_spec()
-
-      # Publish each service individually for targeted discovery
-      for service_name, service_spec in spec["services"].items():
-        key = f"singularity:rpc:services:{service_name}"
-        payload = {
-          "base_url": settings.rpc_base_url,
-          **service_spec,
-        }
-        await client.set(key, json.dumps(payload))
-
-      # Publish the full spec
-      await client.set("singularity:rpc:spec", json.dumps(spec))
+      yield client
+    finally:
       await client.aclose()
-      logger.info(f"RPC: Published {len(spec['services'])} service(s) to Redis")
-    except Exception as e:
-      logger.warning(f"RPC: Failed to publish to Redis: {e}")
+
+  async def publish_to_redis(self, ttl: int = 60) -> None:
+    """Publish local RPC specs to shared Redis with TTL."""
+    async with self._connect_redis() as client:
+      if not client:
+        return
+
+      try:
+        spec = self.generate_spec()
+
+        # Publish each service individually for targeted discovery
+        for service_name, service_spec in spec["services"].items():
+          key = f"singularity:rpc:services:{service_name}"
+          payload = {
+            "base_url": settings.rpc_base_url,
+            **service_spec,
+          }
+          await client.set(key, json.dumps(payload), ex=ttl)
+
+        # Publish the full spec
+        await client.set("singularity:rpc:spec", json.dumps(spec), ex=ttl)
+        logger.info(f"RPC: Published {len(spec['services'])} service(s) to Redis (TTL={ttl}s)")
+      except Exception as e:
+        logger.warning(f"RPC: Failed to publish to Redis: {e}")
+
+  async def remove_from_redis(self) -> None:
+    """Remove local RPC specs from shared Redis."""
+    async with self._connect_redis() as client:
+      if not client:
+        return
+
+      try:
+        spec = self.generate_spec()
+
+        for service_name in spec["services"]:
+          key = f"singularity:rpc:services:{service_name}"
+          await client.delete(key)
+
+        await client.delete("singularity:rpc:spec")
+
+        logger.info(f"RPC: Removed {len(spec['services'])} service(s) from Redis")
+      except Exception as e:
+        logger.warning(f"RPC: Failed to remove from Redis: {e}")
 
   async def discover_remote(self) -> None:
     """Discover remote RPC services from shared Redis."""
-    try:
-      import redis.asyncio as aioredis
-    except ImportError:
-      logger.warning("RPC: redis package not available, skipping discovery")
-      return
+    async with self._connect_redis() as client:
+      if not client:
+        return
 
-    try:
-      client = aioredis.from_url(settings.celery_broker_url, decode_responses=True)
-      cursor = 0
-      while True:
-        cursor, keys = await client.scan(cursor, match="singularity:rpc:services:*", count=100)
-        for key in keys:
-          service_name = key.split(":")[-1]
-          # Skip local services — we already have them in-process
-          if service_name in self._local:
-            continue
-          data = await client.get(key)
-          if data:
-            spec = json.loads(data)
-            self._remote[service_name] = _RemoteServiceEntry(
-              base_url=spec.get("base_url", ""),
-              blacklist=spec.get("blacklist", []),
-              methods=spec.get("methods", {}),
-            )
-            logger.info(
-              f"RPC: Discovered remote service '{service_name}'",
-              base_url=spec.get("base_url"),
-              methods=list(spec.get("methods", {}).keys()),
-            )
-        if cursor == 0:
-          break
-
-      await client.aclose()
-    except Exception as e:
-      logger.warning(f"RPC: Failed to discover remote services: {e}")
+      try:
+        cursor = 0
+        while True:
+          cursor, keys = await client.scan(cursor, match="singularity:rpc:services:*", count=100)
+          for key in keys:
+            service_name = key.split(":")[-1]
+            if service_name in self._local:
+              continue
+            data = await client.get(key)
+            if data:
+              spec = json.loads(data)
+              self._remote[service_name] = _RemoteServiceEntry(
+                base_url=spec.get("base_url", ""),
+                blacklist=spec.get("blacklist", []),
+                methods=spec.get("methods", {}),
+              )
+              logger.info(
+                f"RPC: Discovered remote service '{service_name}'",
+                base_url=spec.get("base_url"),
+                methods=list(spec.get("methods", {}).keys()),
+              )
+          if cursor == 0:
+            break
+      except Exception as e:
+        logger.warning(f"RPC: Failed to discover remote services: {e}")
 
   # ── Proxy ──
 
@@ -317,6 +354,7 @@ class RPCProxy:
 
   Attribute access returns a ServiceProxy for the target service.
   Example: rpc("users").payments  →  ServiceProxy("payments", caller="users")
+  Use bracket access for names with hyphens: rpc("users")["example-for-test"]
   """
 
   def __init__(self, caller: str, registry: RPCRegistry):
@@ -326,6 +364,14 @@ class RPCProxy:
   def __getattr__(self, service_name: str) -> "ServiceProxy":
     if service_name.startswith("_"):
       raise AttributeError(service_name)
+    return ServiceProxy(
+      service_name=service_name,
+      caller=self._caller,
+      registry=self._registry,
+    )
+
+  def __getitem__(self, service_name: str) -> "ServiceProxy":
+    """Bracket access for service names with hyphens or special chars."""
     return ServiceProxy(
       service_name=service_name,
       caller=self._caller,
@@ -378,9 +424,15 @@ class ServiceProxy:
       async def _remote_call(**kwargs: Any) -> Any:
         async with httpx.AsyncClient(timeout=30.0) as client:
           headers = {"X-RPC-Caller": self._caller}
-          response = await client.request(http_method, endpoint, params=kwargs, headers=headers)
-          response.raise_for_status()
-          return response.json()
+          try:
+            logger.info(f"RPC: DEBUG: calling {http_method} {endpoint} params={kwargs}")
+            response = await client.request(http_method, endpoint, params=kwargs, headers=headers)
+            response.raise_for_status()
+            return response.json()
+          except httpx.ConnectError as e:
+            raise RPCServiceUnavailable(self._service_name, endpoint, detail="Connection failed") from e
+          except httpx.HTTPStatusError as e:
+            raise e
 
       return _remote_call
 
@@ -397,21 +449,52 @@ class ServiceProxy:
 _registry = RPCRegistry()
 
 
-def rpc(caller: str) -> RPCProxy:
+# ── Descriptors ───────────────────────────────────────────────────────
+
+
+class _RemoteServiceDescriptor:
+  """Descriptor for class-level remote service declaration."""
+
+  def __init__(self, service_name: str):
+    self._service_name = service_name
+
+  def __get__(self, instance: Any, owner: Any) -> Any:
+    if instance is None:
+      return self
+
+    # Get caller identity from the instance (injected by Manager)
+    caller = getattr(instance, "_service_name", "unknown")
+
+    # Use bracket access to handle hyphens in service names
+    return rpc(caller)[self._service_name]
+
+
+# ── Module-level Public API ───────────────────────────────────────────
+
+
+class RPCClient:
   """
-  Get an RPC proxy for calling other services.
+  Public RPC interface.
 
-  Args:
-      caller: Name of the calling service (for blacklist enforcement).
+  Call directly to get a proxy:
+      rpc("users").payments.charge(...)
 
-  Returns:
-      RPCProxy that provides attribute access to target services.
-
-  Example:
-      from services.__base.rpc import rpc
-      result = await rpc("users").payments.charge(user_id="abc", amount=9.99)
+  Use .remote() for class-level dependency declaration:
+      class MyService:
+          payments = rpc.remote("payments")
   """
-  return _registry.get_proxy(caller)
+
+  def __call__(self, caller: str) -> RPCProxy:
+    """Get an RPC proxy bound to a caller identity."""
+    return _registry.get_proxy(caller)
+
+  def remote(self, service_name: str) -> _RemoteServiceDescriptor:
+    """Declare a remote service dependency."""
+    return _RemoteServiceDescriptor(service_name)
+
+
+_registry = RPCRegistry()
+rpc = RPCClient()
 
 
 def get_registry() -> RPCRegistry:
