@@ -1,22 +1,8 @@
 """
-Microservice base class for declaring remote repo dependencies.
+Microservice RPC module.
 
-Provides a clean, class-based interface for calling services on remote
-deployments with per-repo URL, API key, and timeout configuration.
-
-Usage:
-    # Define a microservice interface (one per remote repo)
-    class BillingMS(Microservice):
-        host_url = settings.billing_host_url
-        api_key = settings.billing_api_key
-
-    # Use in a service
-    class UserService:
-        billing = BillingMS()
-
-        async def get(self):
-            result = await self.billing.invoice.post_order_payment(order_id=123)
-            return result
+Provides convention-based URL resolution and proxy classes for
+calling services on remote deployments via HTTP.
 """
 
 from typing import Any
@@ -24,45 +10,45 @@ from typing import Any
 import httpx
 
 from common.logger import log as logger
-from .rpc import RPCServiceUnavailable, _resolve_method_convention
+from services.__base.rpc import RPCMethodNotFound, RPCServiceUnavailable
 
 
-class Microservice:
+# ── Convention-based URL Helper ────────────────────────────────────────
+
+_HTTP_VERBS = frozenset({"get", "post", "put", "delete", "patch"})
+
+
+def _resolve_method_convention(method_name: str, service_name: str, base_url: str) -> tuple[str, str]:
   """
-  Base class for remote microservice dependencies.
+  Derive (http_method, full_endpoint_url) from a method name using the naming convention.
 
-  Subclass this and set class attributes for connection details.
-  Acts as a descriptor — when accessed on a service instance,
-  returns a MicroserviceProxy bound to the caller identity.
-
-  Attributes:
-    host_url: Base URL of the remote repo (e.g., "http://localhost:8001").
-    api_key: API key sent as X-API-Key header (optional).
-    timeout: Request timeout in seconds (default: 30).
+  Convention (matches Manager route registration):
+    "get"                → GET  {base_url}/api/{service_name}
+    "post"               → POST {base_url}/api/{service_name}
+    "get_example"        → GET  {base_url}/api/{service_name}/example
+    "post_order_payment" → POST {base_url}/api/{service_name}/order_payment
   """
+  if method_name in _HTTP_VERBS:
+    return method_name.upper(), f"{base_url}/api/{service_name}"
 
-  host_url: str = ""
-  api_key: str = ""
-  timeout: float = 30.0
+  for verb in _HTTP_VERBS:
+    prefix = f"{verb}_"
+    if method_name.startswith(prefix):
+      sub_path = method_name[len(prefix):]
+      return verb.upper(), f"{base_url}/api/{service_name}/{sub_path}"
 
-  def __get__(self, instance: Any, owner: Any) -> Any:
-    if instance is None:
-      return self
-    caller = getattr(instance, "_service_name", "unknown")
-    return _MicroserviceProxy(
-      host_url=self.host_url,
-      api_key=self.api_key,
-      timeout=self.timeout,
-      caller=caller,
-    )
+  raise RPCMethodNotFound(service_name, method_name)
 
 
-class _MicroserviceProxy:
+# ── Proxy Classes ──────────────────────────────────────────────────────
+
+
+class MicroserviceProxy:
   """
   Proxy representing a remote repo, bound to a caller identity.
 
-  Attribute access returns a _ConfigServiceProxy for the named service.
-  Example: self.billing.invoice → _ConfigServiceProxy("invoice", ...)
+  Attribute access returns a ServiceProxy for the named service.
+  Example: self.billing.invoice → ServiceProxy("invoice", ...)
   """
 
   __slots__ = ("_host_url", "_api_key", "_timeout", "_caller")
@@ -73,10 +59,10 @@ class _MicroserviceProxy:
     self._timeout = timeout
     self._caller = caller
 
-  def __getattr__(self, service_name: str) -> "_ConfigServiceProxy":
+  def __getattr__(self, service_name: str) -> "ServiceProxy":
     if service_name.startswith("_"):
       raise AttributeError(service_name)
-    return _ConfigServiceProxy(
+    return ServiceProxy(
       service_name=service_name,
       host_url=self._host_url,
       api_key=self._api_key,
@@ -84,9 +70,9 @@ class _MicroserviceProxy:
       caller=self._caller,
     )
 
-  def __getitem__(self, service_name: str) -> "_ConfigServiceProxy":
+  def __getitem__(self, service_name: str) -> "ServiceProxy":
     """Bracket access for service names with hyphens."""
-    return _ConfigServiceProxy(
+    return ServiceProxy(
       service_name=service_name,
       host_url=self._host_url,
       api_key=self._api_key,
@@ -95,7 +81,7 @@ class _MicroserviceProxy:
     )
 
 
-class _ConfigServiceProxy:
+class ServiceProxy:
   """
   Proxy for a specific service on a remote repo.
 
