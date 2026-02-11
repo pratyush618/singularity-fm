@@ -186,13 +186,22 @@ def run(task_name: str, args, kwargs: Optional[str], countdown: Optional[int]):
     # Parse kwargs
     kw = {}
     if kwargs:
+      parsed = None
       try:
-        kw = json.loads(kwargs)
-        if not isinstance(kw, dict):
-          raise ValueError("kwargs must be a JSON dictionary")
+        parsed = json.loads(kwargs)
       except json.JSONDecodeError:
-        click.echo("❌ Invalid JSON for --kwargs", err=True)
+        try:
+          import ast
+
+          parsed = ast.literal_eval(kwargs)
+        except (ValueError, SyntaxError):
+          click.echo(f"❌ Invalid JSON/Dict for --kwargs. Received: {kwargs!r}", err=True)
+          return
+
+      if not isinstance(parsed, dict):
+        click.echo("❌ kwargs must be a dictionary", err=True)
         return
+      kw = parsed
 
     # Submit
     result = runner.submit(task_name, *args, _countdown=countdown, **kw)
