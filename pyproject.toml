@@ -19,8 +19,8 @@ dependencies = [
 ]
 
 [project.scripts]
-scripts = "scripts.cli:main"
-tasks = "tasks.cli:main"
+scripts = "cli.scripts:main"
+tasks = "cli.tasks:main"
 
 
 
@@ -44,12 +44,14 @@ package = true
 
 [tool.hatch.build.targets.wheel]
 packages = [
+    "src/cli",
     "src/common",
     "src/config",
     "src/database",
     "src/dependencies",
     "src/libs",
     "src/middlewares",
+    "src/microservices",
     "src/models",
     "src/schemas",
     "src/scripts",

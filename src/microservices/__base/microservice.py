@@ -28,7 +28,7 @@ Usage:
 
 from typing import Any
 
-from .rpc import MicroserviceProxy, ServiceProxy
+from .rpc import MicroserviceProxy, MicroserviceServiceProxy
 
 
 class Microservice:
@@ -56,7 +56,7 @@ class Microservice:
       return self
     caller = getattr(instance, "_service_name", "unknown")
     if self.service_name:
-      return ServiceProxy(
+      return MicroserviceServiceProxy(
         service_name=self.service_name,
         host_url=self.host_url,
         api_key=self.api_key,

@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from common.logger import log as logger
+from microservices.__base.rpc import get_registry
 from services.__base.manager import Manager
-from services.__base.rpc import get_registry
 
 
 @asynccontextmanager

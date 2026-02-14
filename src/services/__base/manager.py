@@ -8,8 +8,8 @@ from typing import Any, Dict, Optional, Type
 from fastapi import APIRouter, FastAPI, WebSocket
 
 from common.logger import log as logger
+from microservices.__base.rpc import get_registry
 from .acquire import Acquire
-from .rpc import get_registry
 
 
 # TODO: clean the manager class

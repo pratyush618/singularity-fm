@@ -45,13 +45,13 @@ def create(script_name: str, description: str, overwrite: bool):
     generator = ScriptGenerator()
     script_path = generator.create_script(script_name, description, overwrite)
 
-    click.echo(f"✅ Successfully created script: {script_path}")
+    click.echo(f"Successfully created script: {script_path}")
     click.echo("\nNext steps:")
     click.echo(f"1. Edit logic in: {script_path}")
     click.echo(f"2. Run it with: scripts run {script_name}")
 
   except Exception as e:
-    click.echo(f"❌ Error creating script: {e}", err=True)
+    click.echo(f"Error creating script: {e}", err=True)
     sys.exit(1)
 
 
