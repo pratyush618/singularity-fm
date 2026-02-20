@@ -10,6 +10,7 @@ from fastapi import APIRouter, FastAPI, WebSocket
 from common.logger import log as logger
 from microservices.__base.rpc import get_registry
 from .acquire import Acquire
+from .discovery import DISABLED_FILE
 
 
 # TODO: clean the manager class
@@ -47,8 +48,24 @@ class Manager:
     Register services with the FastAPI application.
     Recursively scans all directories under services_dir and registers any service.py files found.
     """
+    self._disabled_services = self._load_disabled_services()
     self._register_services_recursive(self.services_dir, [])
     self._init_rpc()
+
+  def _load_disabled_services(self) -> set[str]:
+    """Load the set of disabled services from .services_disabled."""
+    disabled_path = os.path.join(self.services_dir, DISABLED_FILE)
+    if not os.path.exists(disabled_path):
+      return set()
+    try:
+      with open(disabled_path) as f:
+        return {
+          line.strip()
+          for line in f
+          if line.strip() and not line.startswith("#")
+        }
+    except OSError:
+      return set()
 
   def _register_services_recursive(self, current_dir: str, path_segments: list[str]) -> None:
     """
@@ -59,15 +76,27 @@ class Manager:
         path_segments (list[str]): List of path segments built up through recursion
     """
     for item in os.listdir(current_dir):
-      if item.startswith("__"):
+      if item.startswith("__") or item.startswith("."):
         continue
 
       item_path = os.path.join(current_dir, item)
 
       if os.path.isdir(item_path):
+        # Skip disabled services (check both full path and leaf name)
+        service_path = "/".join(path_segments + [item])
+        if service_path in self._disabled_services or item in self._disabled_services:
+          logger.info(f"Skipping disabled service: {service_path}")
+          continue
+
         # Add this directory to the path segments and recurse
         self._register_services_recursive(item_path, path_segments + [item])
       elif item == "service.py":
+        # Check if this service path is disabled
+        service_path = "/".join(path_segments)
+        if service_path in self._disabled_services or (path_segments and path_segments[-1] in self._disabled_services):
+          logger.info(f"Skipping disabled service: {service_path}")
+          continue
+
         # Found a service.py file, register it with the accumulated path
         self._register_service_from_path(path_segments)
 
@@ -209,8 +238,15 @@ class Manager:
     try:
       await registry.publish_to_redis(ttl=60)
       await registry.discover_remote()
-      self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
-      logger.info("RPC: Heartbeat loop started (30s interval, 60s TTL)")
+
+      heartbeat_disabled = os.environ.get("SINGULARITY_NO_HEARTBEAT", "").strip() == "1"
+      if heartbeat_disabled:
+        logger.info("RPC: Heartbeat disabled via --no-heartbeat")
+      elif not self._rpc_pending:
+        logger.info("RPC: Heartbeat skipped (no RPC services registered)")
+      else:
+        self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
+        logger.info("RPC: Heartbeat loop started (30s interval, 60s TTL)")
     except Exception as e:
       logger.error(f"Manager startup failed: {e}")
 

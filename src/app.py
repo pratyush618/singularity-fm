@@ -44,13 +44,19 @@ def rpc_spec():
 
 
 def main():
+  import os
+
   parser = argparse.ArgumentParser(description="Run the FastAPI application.")
   parser.add_argument("--dev", action="store_true", help="Run in development mode with Uvicorn.")
   parser.add_argument("--host", type=str, default="0.0.0.0", help="Host to run the server on.")
   parser.add_argument("--port", type=int, default=8000, help="Port to run the server on.")
   parser.add_argument("--workers", type=int, default=4, help="Number of workers to run the server on.")
   parser.add_argument("--timeout", type=int, default=600, help="Worker timeout in seconds.")
+  parser.add_argument("--no-heartbeat", action="store_true", help="Disable the RPC heartbeat loop.")
   args = parser.parse_args()
+
+  if args.no_heartbeat:
+    os.environ["SINGULARITY_NO_HEARTBEAT"] = "1"
 
   if args.dev:
     import uvicorn
