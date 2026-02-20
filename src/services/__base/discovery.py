@@ -10,7 +10,7 @@ import inspect
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 
 DISABLED_FILE = ".services_disabled"
@@ -37,12 +37,27 @@ class ServiceInfo:
   is_core: bool = False
   is_webhook: bool = False
   webhook_events: list[str] = field(default_factory=list)
+  rpc_dependencies: list[str] = field(default_factory=list)
+  remote_dependencies: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _is_webhook_subclass(cls: type) -> bool:
   """Check if a class inherits from BaseWebhook without importing it."""
   for parent in cls.__mro__:
     if parent.__name__ == "BaseWebhook" and parent.__module__ == "services.__base.webhook":
+      return True
+  return False
+
+
+def _is_rpc_descriptor(obj) -> bool:
+  """Check if an object is a RemoteServiceDescriptor without importing it."""
+  return type(obj).__name__ == "RemoteServiceDescriptor"
+
+
+def _is_microservice_instance(obj) -> bool:
+  """Check if an object is a Microservice descriptor without importing it."""
+  for parent in type(obj).__mro__:
+    if parent.__name__ == "Microservice" and "microservices" in getattr(parent, "__module__", ""):
       return True
   return False
 
@@ -138,6 +153,22 @@ class ServiceDiscovery:
     is_webhook = bool(events_dict) or _is_webhook_subclass(service_class)
     webhook_events = list(events_dict.keys()) if events_dict else []
 
+    # Detect dependencies
+    rpc_dependencies: list[str] = []
+    remote_dependencies: list[dict] = []
+    for attr_name in vars(service_class):
+      if attr_name.startswith("_"):
+        continue
+      val = getattr(service_class, attr_name, None)
+      if _is_rpc_descriptor(val):
+        rpc_dependencies.append(getattr(val, "_service_name", attr_name))
+      elif _is_microservice_instance(val):
+        remote_dependencies.append({
+          "attr": attr_name,
+          "host_url": getattr(val, "host_url", None),
+          "service_name": getattr(val, "service_name", None),
+        })
+
     # Extract docstring
     docstring = None
     if service_class.__doc__:
@@ -159,6 +190,8 @@ class ServiceDiscovery:
       is_core=core,
       is_webhook=is_webhook,
       webhook_events=webhook_events,
+      rpc_dependencies=rpc_dependencies,
+      remote_dependencies=remote_dependencies,
     )
 
   def get_service_info(self, name: str) -> Optional[ServiceInfo]:
@@ -168,6 +201,44 @@ class ServiceDiscovery:
       if svc.name == name or "/".join(svc.path_segments) == name:
         return svc
     return None
+
+  # ── Dependency Graph ──
+
+  def build_dependency_graph(self, include_core: bool = False) -> dict:
+    """Build a dependency graph from all discovered services."""
+    services = self.discover_all(include_core=include_core)
+
+    nodes = []
+    edges = []
+    remote_edges = []
+    blocked = []
+
+    for svc in services:
+      nodes.append({
+        "name": svc.name,
+        "path": "/".join(svc.path_segments),
+        "rpc_exposed": svc.rpc_exposed,
+        "is_webhook": svc.is_webhook,
+      })
+      for dep in svc.rpc_dependencies:
+        edges.append({"from": svc.name, "to": dep, "type": "rpc"})
+      for rdep in svc.remote_dependencies:
+        remote_edges.append({
+          "from": svc.name,
+          "to": rdep["attr"],
+          "host_url": rdep.get("host_url"),
+          "service_name": rdep.get("service_name"),
+          "type": "remote",
+        })
+      for blocked_name in svc.blacklist:
+        blocked.append({"from": svc.name, "blocked": blocked_name, "type": "blacklist"})
+
+    return {
+      "nodes": nodes,
+      "edges": edges,
+      "remote_edges": remote_edges,
+      "blocked": blocked,
+    }
 
   # ── Disabled Services Management ──
 

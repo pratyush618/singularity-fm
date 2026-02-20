@@ -454,6 +454,127 @@ def validate(service_name, template, rpc, websocket, auth):
   click.echo()
 
 
+# ── Graph Command ──────────────────────────────────────────────────
+
+
+@cli.command()
+@click.option("--json", "-j", "as_json", is_flag=True, help="Output as JSON")
+@click.option("--dot", is_flag=True, help="Output as DOT (Graphviz) format")
+@click.option("--all", "-a", "show_all", is_flag=True, help="Include disabled and core services")
+def graph(as_json, dot, show_all):
+  """
+  Show the service dependency graph.
+
+  Detects RPC descriptors, remote Microservice descriptors, and blacklist
+  declarations from class-level attributes.
+
+  Examples:
+      services graph
+      services graph --json
+      services graph --dot
+      services graph --dot | dot -Tpng -o deps.png
+  """
+  from services.__base.discovery import ServiceDiscovery
+
+  discovery = ServiceDiscovery()
+  data = discovery.build_dependency_graph(include_core=show_all)
+
+  edges = data["edges"]
+  remote_edges = data["remote_edges"]
+  blocked = data["blocked"]
+  nodes = data["nodes"]
+
+  if as_json:
+    click.echo(json.dumps(data, indent=2))
+    return
+
+  if dot:
+    _render_dot(nodes, edges, remote_edges, blocked)
+    return
+
+  _render_ascii(nodes, edges, remote_edges, blocked)
+
+
+def _render_ascii(nodes, edges, remote_edges, blocked):
+  """Render the dependency graph as ASCII."""
+  has_content = edges or remote_edges or blocked
+
+  if not has_content:
+    click.echo("\nNo dependencies found.")
+    if nodes:
+      click.echo(f"  {len(nodes)} service(s) discovered, all isolated.")
+    click.echo()
+    return
+
+  click.echo("\nService Dependencies:\n")
+
+  if edges:
+    click.echo("  Local RPC:")
+    for e in edges:
+      click.echo(f"    {e['from']} ──▸ {e['to']}")
+    click.echo()
+
+  if remote_edges:
+    click.echo("  Remote (cross-deployment):")
+    for e in remote_edges:
+      url_part = f" ({e['host_url']})" if e.get("host_url") else ""
+      click.echo(f"    {e['from']} ──▸ {e['to']}{url_part}")
+    click.echo()
+
+  if blocked:
+    click.echo("  Blacklisted:")
+    for b in blocked:
+      click.echo(f"    {b['from']} ✕── {b['blocked']}")
+    click.echo()
+
+  # Find isolated nodes
+  connected = set()
+  for e in edges:
+    connected.add(e["from"])
+    connected.add(e["to"])
+  for e in remote_edges:
+    connected.add(e["from"])
+    connected.add(e["to"])
+  for b in blocked:
+    connected.add(b["from"])
+
+  isolated = [n["name"] for n in nodes if n["name"] not in connected]
+  if isolated:
+    click.echo("  Isolated (no dependencies, not depended on):")
+    for name in isolated:
+      click.echo(f"    {name}")
+    click.echo()
+
+
+def _render_dot(nodes, edges, remote_edges, blocked):
+  """Render the dependency graph in DOT (Graphviz) format."""
+  lines = [
+    "digraph services {",
+    "  rankdir=LR;",
+    '  node [shape=box, style=filled, fillcolor="#e8e8e8"];',
+  ]
+
+  # Mark webhook nodes differently
+  for n in nodes:
+    if n["is_webhook"]:
+      lines.append(f'  "{n["name"]}" [fillcolor="#ffe0b2", label="{n["name"]} (wh)"];')
+
+  for e in edges:
+    lines.append(f'  "{e["from"]}" -> "{e["to"]}" [label="rpc"];')
+
+  for e in remote_edges:
+    label = "remote"
+    if e.get("host_url"):
+      label = e["host_url"]
+    lines.append(f'  "{e["from"]}" -> "{e["to"]}" [label="{label}", style=dashed];')
+
+  for b in blocked:
+    lines.append(f'  "{b["from"]}" -> "{b["blocked"]}" [label="blocked", style=dotted, color=red];')
+
+  lines.append("}")
+  click.echo("\n".join(lines))
+
+
 def main():
   cli()
 
