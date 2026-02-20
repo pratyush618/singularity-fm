@@ -27,15 +27,6 @@ class TimestampMixin:
   )
 
 
-# class SoftDeleteMixin:
-#   deleted_at: Mapped[datetime] = mapped_column(
-#     DateTime,
-#     nullable=True,
-#     onupdate=datetime.now(timezone.utc).replace(tzinfo=None),
-#   )
-#   is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
-
-
 class Base(DeclarativeBase):
   pass
 

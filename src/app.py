@@ -9,14 +9,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from common.logger import log as logger
+from microservices.__base.rpc import get_registry
 from services.__base.manager import Manager
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
   # Startup
+  await manager.startup()
   yield
   # Shutdown
+  await manager.shutdown()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -32,6 +35,12 @@ app.add_middleware(
 manager = Manager(app)
 manager.register_middlewares()
 manager.register_services()
+
+
+@app.get("/_rpc/spec", include_in_schema=False)
+def rpc_spec():
+  """Expose RPC spec for remote service discovery."""
+  return get_registry().generate_spec()
 
 
 def main():

@@ -20,9 +20,9 @@ if pool_type == "gevent":
 
     monkey.patch_all()
     # We can't use click here yet as imports are restricted
-    # print("✅ Gevent monkey patching applied successfully")
+    # print("Gevent monkey patching applied successfully")
   except ImportError:
-    print("❌ Error: gevent is not installed. Install with: pip install gevent")
+    print("Error: gevent is not installed. Install with: pip install gevent")
     sys.exit(1)
 
 import json
@@ -98,7 +98,7 @@ def info(task_name: str):
 
     wrapper = tasks.get(task_name)
     if not wrapper:
-      click.echo(f"❌ Task '{task_name}' not found.", err=True)
+      click.echo(f"Task '{task_name}' not found.", err=True)
       available = list(tasks.keys())
       if available:
         click.echo(f"   Available tasks: {', '.join(available)}", err=True)
@@ -106,7 +106,7 @@ def info(task_name: str):
 
     # Header
     click.echo()
-    click.echo(f"📋  Task: {wrapper.name}")
+    click.echo(f"Task: {wrapper.name}")
     desc = (wrapper.description or "").strip()
     if desc:
       click.echo(f"    {desc}")
@@ -118,16 +118,16 @@ def info(task_name: str):
       click.echo("    No parameters.")
     else:
       click.echo("    Parameters:")
-      click.echo(f"    {'─' * 50}")
+      click.echo(f"    {'-' * 50}")
       click.echo(f"    {'Name':<15} {'Type':<10} {'Required':<10} {'Default':<12}")
-      click.echo(f"    {'─' * 50}")
+      click.echo(f"    {'-' * 50}")
       for p in params:
         if p["kind"] in ("VAR_POSITIONAL", "VAR_KEYWORD"):
           prefix = "*" if p["kind"] == "VAR_POSITIONAL" else "**"
-          click.echo(f"    {prefix}{p['name']:<14} {p['type']:<10} {'—':<10} {'—':<12}")
+          click.echo(f"    {prefix}{p['name']:<14} {p['type']:<10} {'-':<10} {'-':<12}")
         else:
-          req = "✓" if p["required"] else ""
-          default = repr(p["default"]) if p["default"] is not None else "—"
+          req = "Y" if p["required"] else ""
+          default = repr(p["default"]) if p["default"] is not None else "-"
           click.echo(f"    {p['name']:<15} {p['type']:<10} {req:<10} {default:<12}")
 
     # Config
@@ -158,11 +158,11 @@ def create(task_name: str, description: str, overwrite: bool):
 
     generator = TaskGenerator()
     path = generator.create_task(task_name, description, overwrite)
-    click.echo(f"✅ Created task: {path}")
+    click.echo(f"Created task: {path}")
     click.echo(f"Run it with: tasks run {task_name}")
 
   except Exception as e:
-    click.echo(f"❌ Error creating task: {e}", err=True)
+    click.echo(f"Error creating task: {e}", err=True)
 
 
 # --- Run Command ---
@@ -186,25 +186,34 @@ def run(task_name: str, args, kwargs: Optional[str], countdown: Optional[int]):
     # Parse kwargs
     kw = {}
     if kwargs:
+      parsed = None
       try:
-        kw = json.loads(kwargs)
-        if not isinstance(kw, dict):
-          raise ValueError("kwargs must be a JSON dictionary")
+        parsed = json.loads(kwargs)
       except json.JSONDecodeError:
-        click.echo("❌ Invalid JSON for --kwargs", err=True)
+        try:
+          import ast
+
+          parsed = ast.literal_eval(kwargs)
+        except (ValueError, SyntaxError):
+          click.echo(f"Invalid JSON/Dict for --kwargs. Received: {kwargs!r}", err=True)
+          return
+
+      if not isinstance(parsed, dict):
+        click.echo("kwargs must be a dictionary", err=True)
         return
+      kw = parsed
 
     # Submit
     result = runner.submit(task_name, *args, _countdown=countdown, **kw)
 
-    click.echo(f"🚀 Task submitted: {task_name}")
+    click.echo(f"Task submitted: {task_name}")
     click.echo(f"ID: {result.id}")
     click.echo(f"Check status: tasks result {result.id}")
 
   except ValueError as e:
-    click.echo(f"❌ Error: {e}", err=True)
+    click.echo(f"Error: {e}", err=True)
   except Exception as e:
-    click.echo(f"❌ Unexpected error: {e}", err=True)
+    click.echo(f"Unexpected error: {e}", err=True)
 
 
 # --- Result Command ---
@@ -247,23 +256,23 @@ def worker(concurrency, loglevel, queues, hostname, max_tasks_per_child, prefetc
   """Start a Celery worker instance."""
 
   click.echo("=" * 60)
-  click.echo("🚀 Starting Celery Worker (via tasks CLI)")
+  click.echo("Starting Celery Worker (via tasks CLI)")
   click.echo("=" * 60)
-  click.echo(f"📊 Concurrency: {concurrency}")
-  click.echo(f"📝 Log Level: {loglevel}")
-  click.echo(f"📋 Queues: {queues}")
-  click.echo(f"🔄 Pool: {pool}")
+  click.echo(f"Concurrency: {concurrency}")
+  click.echo(f"Log Level: {loglevel}")
+  click.echo(f"Queues: {queues}")
+  click.echo(f"Pool: {pool}")
 
   # Imports inside function
   from common.q import celery_app
   from tasks.core.runner import TaskRunner
 
   # Discovery
-  click.echo("🔍 Discovering tasks...")
+  click.echo("Discovering tasks...")
   runner = TaskRunner()
   # Must register for worker execution
   discovered = runner.discover_tasks(register=True)
-  click.echo(f"✅ Registered {len(discovered)} tasks with Celery")
+  click.echo(f"Registered {len(discovered)} tasks with Celery")
 
   # Build worker arguments
   worker_args = [
@@ -295,7 +304,7 @@ def worker(concurrency, loglevel, queues, hostname, max_tasks_per_child, prefetc
 
   if beat and platform.system() == "Windows":
     # Windows Beat workaround
-    click.echo("⏰ Starting Celery Beat as separate process (Windows)...")
+    click.echo("Starting Celery Beat as separate process (Windows)...")
     beat_cmd = [sys.executable, "-m", "celery", "-A", "common.q:celery_app", "beat", "--loglevel", loglevel]
     # We need to ensure CWD is correct (should be project root)
     beat_process = subprocess.Popen(beat_cmd)
@@ -306,13 +315,13 @@ def worker(concurrency, loglevel, queues, hostname, max_tasks_per_child, prefetc
     # Start worker
     celery_app.worker_main(["worker"] + worker_args)
   except KeyboardInterrupt:
-    click.echo("\n🛑 Stopping Celery worker...")
+    click.echo("\nStopping Celery worker...")
   except Exception as e:
-    click.echo(f"❌ Error starting worker: {e}", err=True)
+    click.echo(f"Error starting worker: {e}", err=True)
     sys.exit(1)
   finally:
     if beat_process:
-      click.echo("🛑 Stopping Celery Beat process...")
+      click.echo("Stopping Celery Beat process...")
       beat_process.terminate()
       beat_process.wait()
 

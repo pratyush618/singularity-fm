@@ -9,6 +9,7 @@ dependencies = [
     "asyncpg>=0.31.0",
     "click>=8.1.7",
     "fastapi[standard]>=0.128.6",
+    "httpx>=0.28.1",
     "loguru>=0.7.3",
     "pre-commit>=4.5.1",
     "psycopg2-binary>=2.9.11",
@@ -18,8 +19,8 @@ dependencies = [
 ]
 
 [project.scripts]
-scripts = "scripts.cli:main"
-tasks = "tasks.cli:main"
+scripts = "cli.scripts:main"
+tasks = "cli.tasks:main"
 
 
 
@@ -43,12 +44,14 @@ package = true
 
 [tool.hatch.build.targets.wheel]
 packages = [
+    "src/cli",
     "src/common",
     "src/config",
     "src/database",
     "src/dependencies",
     "src/libs",
     "src/middlewares",
+    "src/microservices",
     "src/models",
     "src/schemas",
     "src/scripts",
