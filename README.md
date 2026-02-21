@@ -9,6 +9,10 @@ A production-ready, modular backend template built with **FastAPI**, **Celery**,
 ## 📌 Features
 
 *   **Modular Service Architecture**: Logic separated into self-contained modules (`src/services/`).
+*   **CLI Tooling**: Manage services, scripts, and tasks from the command line (`services`, `scripts`, `tasks`).
+*   **Service Generator**: Scaffold new services with composable templates and mixins (`services create`).
+*   **Inter-service RPC**: Auto-discoverable RPC with blacklist enforcement, Redis-backed heartbeat, and remote HTTP calls.
+*   **Webhook Support**: Base webhook class with signature verification, event routing, and handler dispatch.
 *   **Background Tasks**: Robust, decorator-based task system with pluggable notifications (`@task`).
 *   **Dependency Injection**: Clean `Acquire` container for accessing services and components.
 *   **Real-time Updates**: Integrated WebSocket manager with Redis Pub/Sub support.
@@ -36,54 +40,72 @@ config:
     lineColor: "#e0e0e0"
 ---
 graph TD
-    %% --- TOP LAYER: CLIENT ---
+    %% --- TOP LAYER: EXTERNAL ACCESS ---
     subgraph ClientLayer ["External Access"]
         Client([Client / Browser])
+        WebhookSrc([Webhook Provider])
     end
+
+    %% --- SIDE LAYER: CLI ---
+    CLI["CLI Tools"]
 
     %% --- MIDDLE LAYER: APP CORE ---
     subgraph AppCore ["Application Core"]
         direction TB
         API["FastAPI App"]
         Manager["Service Manager"]
-        
-        %% Added 'direction LR' to make services sit side-by-side
+
         subgraph Services ["Domain Services"]
             direction LR
             ServiceA["User Service"]
             MoreServices["..."]
             ServiceB["Payment Service"]
+            WebhookSvc["Webhook Service"]
         end
-        
+
+        RPC["RPC Registry"]
         Tasks["Task Runner"]
     end
 
+    %% --- RIGHT LAYER: REMOTE ---
+    Remote([Remote Microservice])
+
     %% --- BOTTOM LAYER: INFRASTRUCTURE ---
-    subgraph Infra ["Infrastructure Data"]
+    subgraph Infra ["Infrastructure"]
         direction TB
         DB[("PostgreSQL")]
-        Redis[("Redis Cache")]
+        Redis[("Redis")]
         Worker["Celery Worker"]
     end
 
     %% --- CONNECTIONS ---
-    %% EDGES REMAIN UNCHANGED AS REQUESTED
-    
+
     %% 1. Ingress
     Client -->|HTTP / WebSocket| API
-    API -->|Request Object| Manager
-    
-    %% 2. Dependency Injection Flow
+    WebhookSrc -->|POST Event| API
+    API -->|Route| Manager
+
+    %% 2. CLI Management
+    CLI -.->|Manage| Manager
+
+    %% 3. Dependency Injection
     Manager -->|Inject| ServiceA
     Manager -.->|Any # of Services| MoreServices
     Manager -->|Inject| ServiceB
+    Manager -->|Inject| WebhookSvc
     Manager -->|Inject| Tasks
-    
-    %% 3. Data Persistence
+
+    %% 4. Inter-service RPC
+    ServiceA <-->|RPC Call| RPC
+    ServiceB <-->|RPC Call| RPC
+    RPC -->|Heartbeat / Publish| Redis
+    RPC <-.->|HTTP Discovery| Remote
+
+    %% 5. Data Persistence
     ServiceA -->|SQL Query| DB
     ServiceB -->|SQL Query| DB
-    
-    %% 4. Async Worker Flow
+
+    %% 6. Async Worker Flow
     Tasks -->|Push Job| Redis
     Redis -->|Consume| Worker
     Worker -.->|Async Result| Redis
@@ -91,19 +113,21 @@ graph TD
 
     %% --- STYLING (Dark Mode Optimized) ---
     %% Deep backgrounds with bright/neon borders for high contrast
-    
+
     classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px;
     classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px;
     classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px;
     classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px;
-    
-    %% Style for the "..." placeholder (Light dashed line for visibility)
+    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px;
+    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px;
     classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5;
 
-    class Client client;
-    class API,Manager,ServiceA,ServiceB,Tasks app;
+    class Client,WebhookSrc client;
+    class API,Manager,ServiceA,ServiceB,WebhookSvc,Tasks app;
     class DB,Redis infra;
     class Worker worker;
+    class RPC,Remote rpc;
+    class CLI cli;
     class MoreServices placeholder;
 
     %% Light grey connection lines to stand out against the dark background
@@ -115,11 +139,22 @@ graph TD
 ```
 src/
 ├── app.py                 # Application entry point
+├── cli/                   # 🔧 CLI Entry Points
+│   ├── scripts.py         # Script management CLI
+│   ├── services.py        # Service management CLI
+│   └── tasks.py           # Task management CLI
 ├── config/                # Environment configuration
 ├── common/                # Shared utilities (logger, websocket, etc.)
 ├── database/              # DB connection & models
+├── microservices/         # 🔗 Microservice Layer
+│   └── __base/
+│       ├── microservice.py
+│       └── rpc/           # RPC module (registry, proxy, client)
 ├── services/              # 🔷 Business Logic Modules
 │   ├── __base/            # DI Container (Acquire, Manager)
+│   │   ├── discovery.py   # Service discovery & introspection
+│   │   ├── generator.py   # Composable service scaffolding
+│   │   └── webhook.py     # Base webhook class
 │   ├── auth/              # Example Service
 │   └── users/             # Example Service
 ├── tasks/                 # 🔶 Background Task System
@@ -160,14 +195,53 @@ src/
     *   API: `http://localhost:8000`
     *   Docs: `http://localhost:8000/docs`
 
+    Additional flags:
+    ```bash
+    uv run python src/app.py --dev --no-heartbeat  # Disable RPC heartbeat loop
+    ```
+
 ---
 
 ## 🛠️ Developing Services
 
 Services isolate business logic. They are automatically discovered and injected.
 
-### 1. Create a Service
-Create `src/services/my_service/service.py`:
+### Using the CLI
+
+The `services` CLI provides commands to manage your services:
+
+```bash
+services list                 # List all discovered services
+services list --detailed      # Show methods, routes, and metadata
+services list --all           # Include core/internal services
+services info <name>          # Detailed info for a specific service
+services create <name>        # Scaffold a new service (interactive)
+services delete <name>        # Soft-disable or hard-delete a service
+services enable <name>        # Re-enable a soft-disabled service
+services validate <name>      # Validate service structure
+services graph                # Visualize service dependency graph
+services graph --dot          # Output in Graphviz DOT format
+```
+
+### Creating a Service
+
+The fastest way is using the generator with composable templates:
+
+```bash
+# CRUD service with RPC and database mixins
+services create v1/payments --template crud --rpc --db
+
+# Minimal read-only service
+services create v1/health --template minimal
+
+# Webhook receiver
+services create v1/stripe --template webhook
+```
+
+**Base templates**: `crud`, `minimal`, `empty`, `webhook`
+**Mixins**: `--rpc`, `--websocket`, `--auth`, `--db`
+
+Or create manually — add `src/services/my_service/service.py`:
 
 ```python
 from services.__base import Service
@@ -175,30 +249,78 @@ from services.__base import Service
 class MyService(Service):
     def __init__(self, acquire):
         super().__init__(acquire)
-        # Access other components via acquire
         self.db = acquire.async_session
         self.tasks = acquire.tasks
 
-    async def do_something(self, name: str):
-        return f"Hello {name}"
+    async def get(self):
+        return {"status": "ok"}
 ```
 
-### 2. Register via `__init__.py`
-In `src/services/my_service/__init__.py`:
+Services are auto-discovered by the Manager — no manual registration needed.
 
-```python
-from .service import MyService
-__all__ = ["MyService"]
+### Disabling / Deleting
+
+```bash
+services delete my_service --soft   # Disable discovery (preserves files)
+services delete my_service --hard   # Remove files permanently
+services enable my_service          # Re-enable a soft-disabled service
 ```
 
-### 3. Use in API
-Your service is now available in `acquire`:
+---
+
+## 🔗 Inter-service RPC
+
+Services can call each other via the RPC system. Expose a service by setting `rpc_exposed = True` and optionally define a `blacklist` to restrict callers.
 
 ```python
-@app.get("/hello")
-async def hello(manager: Manager = Depends(get_manager)):
-    # Auto-injected
-    return await manager.acquire.my_service.do_something("World")
+class PaymentsService(Service):
+    rpc_exposed = True
+    blacklist = ["public"]  # Block specific callers
+
+    async def charge(self, user_id: str, amount: float):
+        return {"charged": amount}
+```
+
+Call from another service:
+
+```python
+from microservices.__base.rpc import rpc
+
+result = await rpc("orders").payments.charge(user_id="abc", amount=9.99)
+```
+
+The RPC registry supports both local (in-process) and remote (HTTP) service discovery. Remote services are discovered via Redis with a heartbeat loop (30s interval, 60s TTL) that can be disabled with `--no-heartbeat`.
+
+---
+
+## 🪝 Webhooks
+
+Create webhook receiver services using the `BaseWebhook` base class:
+
+```python
+from services.__base.webhook import BaseWebhook
+
+class StripeWebhookService(BaseWebhook):
+    events = {
+        "invoice.paid": "handle_invoice_paid",
+        "customer.created": "handle_customer_created",
+    }
+
+    def verify(self, headers: dict, raw_body: bytes) -> bool:
+        # Verify webhook signature
+        return True
+
+    def get_event_type(self, headers: dict, payload: dict) -> str:
+        return payload.get("type", "unknown")
+
+    async def handle_invoice_paid(self, payload: dict, headers: dict):
+        return {"status": "processed"}
+```
+
+Or scaffold one with the CLI:
+
+```bash
+services create v1/stripe --template webhook
 ```
 
 ---
