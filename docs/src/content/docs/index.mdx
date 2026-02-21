@@ -1,0 +1,186 @@
+---
+title: Singularity
+description: A production-ready, modular Python backend template built with FastAPI, Celery, SQLAlchemy, and Redis. Designed for scalability, maintainability, and developer experience.
+template: splash
+hero:
+  tagline: A production-ready, modular Python backend boilerplate. Build scalable APIs with auto-discovered services, inter-service RPC, background tasks, and webhook support -- all wired together with clean dependency injection.
+  actions:
+    - text: Get Started
+      link: /singularity-fm/getting-started/installation/
+      icon: right-arrow
+      variant: primary
+    - text: View on GitHub
+      link: https://github.com/pratyush618/singularity-fm
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+## Why Singularity?
+
+Singularity gives you a fully wired backend skeleton so you can focus on business logic instead of plumbing. Every module -- services, tasks, scripts, RPC, webhooks -- follows the same conventions and is automatically discovered at startup.
+
+<CardGrid>
+  <Card title="Modular Services" icon="puzzle">
+    Self-contained business logic modules in `src/services/`. Auto-discovered by the Manager, injected with dependencies, and exposed as REST endpoints -- no manual registration required.
+  </Card>
+  <Card title="Inter-Service RPC" icon="random">
+    Call any service method from any other service via `rpc("caller").target.method()`. Supports blacklist enforcement, local dispatch, and Redis-backed remote discovery with heartbeat.
+  </Card>
+  <Card title="Background Tasks" icon="list-format">
+    Decorator-based task system powered by Celery and Redis. Define tasks with `@task`, attach notification channels (log, webhook, WebSocket, callback), and submit from any service.
+  </Card>
+  <Card title="Webhook Receivers" icon="open-book">
+    Build webhook endpoints with the `BaseWebhook` class. Signature verification, event-type routing, and handler dispatch are handled for you -- just implement your business logic.
+  </Card>
+  <Card title="CLI Tooling" icon="setting">
+    Three dedicated CLI entry points -- `services`, `tasks`, and `scripts` -- for scaffolding, introspection, and management. Defined as `pyproject.toml` entry points and runnable via `uv`.
+  </Card>
+  <Card title="Dependency Injection" icon="seti:config">
+    The `Acquire` container provides every service with access to the database session, settings, task runner, WebSocket manager, cache, and more. No globals, no singletons scattered across modules.
+  </Card>
+</CardGrid>
+
+---
+
+## Architecture
+
+Singularity follows a **modular monolith** pattern. The application core consists of a FastAPI app, a Service Manager that handles auto-discovery and dependency injection, an RPC registry for inter-service communication, and a task runner for background work. External infrastructure (PostgreSQL, Redis, Celery workers) is accessed through well-defined boundaries.
+
+```mermaid
+---
+config:
+  layout: dagre
+  theme: dark
+  themeVariables:
+    primaryColor: "#1f1f1f"
+    edgeLabelBackground: "#1f1f1f"
+    mainBkg: "#121212"
+    clusterBkg: "#1a1a1a"
+    clusterBorder: "#333333"
+    lineColor: "#e0e0e0"
+---
+graph TD
+    %% --- TOP LAYER: EXTERNAL ACCESS ---
+    subgraph ClientLayer ["External Access"]
+        Client([Client / Browser])
+        WebhookSrc([Webhook Provider])
+    end
+
+    %% --- SIDE LAYER: CLI ---
+    CLI["CLI Tools"]
+
+    %% --- MIDDLE LAYER: APP CORE ---
+    subgraph AppCore ["Application Core"]
+        direction TB
+        API["FastAPI App"]
+        Manager["Service Manager"]
+
+        subgraph Services ["Domain Services"]
+            direction LR
+            ServiceA["User Service"]
+            MoreServices["..."]
+            ServiceB["Payment Service"]
+            WebhookSvc["Webhook Service"]
+        end
+
+        RPC["RPC Registry"]
+        Tasks["Task Runner"]
+    end
+
+    %% --- RIGHT LAYER: REMOTE ---
+    Remote([Remote Microservice])
+
+    %% --- BOTTOM LAYER: INFRASTRUCTURE ---
+    subgraph Infra ["Infrastructure"]
+        direction TB
+        DB[("PostgreSQL")]
+        Redis[("Redis")]
+        Worker["Celery Worker"]
+    end
+
+    %% --- CONNECTIONS ---
+
+    %% 1. Ingress
+    Client -->|HTTP / WebSocket| API
+    WebhookSrc -->|POST Event| API
+    API -->|Route| Manager
+
+    %% 2. CLI Management
+    CLI -.->|Manage| Manager
+
+    %% 3. Dependency Injection
+    Manager -->|Inject| ServiceA
+    Manager -.->|Any # of Services| MoreServices
+    Manager -->|Inject| ServiceB
+    Manager -->|Inject| WebhookSvc
+    Manager -->|Inject| Tasks
+
+    %% 4. Inter-service RPC
+    ServiceA <-->|RPC Call| RPC
+    ServiceB <-->|RPC Call| RPC
+    RPC -->|Heartbeat / Publish| Redis
+    RPC <-.->|HTTP Discovery| Remote
+
+    %% 5. Data Persistence
+    ServiceA -->|SQL Query| DB
+    ServiceB -->|SQL Query| DB
+
+    %% 6. Async Worker Flow
+    Tasks -->|Push Job| Redis
+    Redis -->|Consume| Worker
+    Worker -.->|Async Result| Redis
+    Redis -.->|Pub/Sub Notify| API
+
+    %% --- STYLING (Dark Mode Optimized) ---
+    %% Deep backgrounds with bright/neon borders for high contrast
+
+    classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px;
+    classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px;
+    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px;
+    classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px;
+    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px;
+    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px;
+    classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5;
+
+    class Client,WebhookSrc client;
+    class API,Manager,ServiceA,ServiceB,WebhookSvc,Tasks app;
+    class DB,Redis infra;
+    class Worker worker;
+    class RPC,Remote rpc;
+    class CLI cli;
+    class MoreServices placeholder;
+
+    %% Light grey connection lines to stand out against the dark background
+    linkStyle default stroke:#cfd8dc,stroke-width:2px,fill:none;
+```
+
+---
+
+## Quick Start
+
+Get a running development server in three commands:
+
+```bash
+# Clone the repository and install dependencies
+git clone https://github.com/pratyush618/singularity-fm.git
+cd singularity-fm
+uv sync
+
+# Set up your environment variables
+cp .env.example .env
+
+# Start the development server (with hot reload)
+uv run python src/app.py --dev
+```
+
+The API will be available at `http://localhost:8000` and the interactive Swagger docs at `http://localhost:8000/docs`.
+
+From here, scaffold your first service:
+
+```bash
+services create v1/payments --template crud --rpc --db
+```
+
+Read the [Installation guide](/singularity-fm/getting-started/installation/) for detailed setup instructions, or jump to [Project Structure](/singularity-fm/getting-started/project-structure/) to understand how the codebase is organized.

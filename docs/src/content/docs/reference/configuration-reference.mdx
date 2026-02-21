@@ -1,0 +1,245 @@
+---
+title: Configuration Reference
+description: Complete reference for all Singularity configuration options — Settings fields, Celery configuration, database pool tuning, logging levels, and Redis connection settings.
+---
+
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+Singularity uses [Pydantic Settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/) for configuration management. All settings are loaded from environment variables or a `.env` file at the project root.
+
+---
+
+## Settings Class
+
+`config.settings.Settings`
+
+The `Settings` class inherits from `pydantic_settings.BaseSettings`. A module-level singleton `settings` is created at import time and shared across the entire application.
+
+```python
+from config.settings import settings
+
+# Access any field
+db_url = settings.database_url
+env = settings.environment
+```
+
+### Settings Fields
+
+| Field | Type | Default | Env Var | Description |
+|-------|------|---------|---------|-------------|
+| `environment` | `str` | `"dev"` | `ENVIRONMENT` | Application environment. Accepted values: `dev`, `beta`, `prod`. Controls logging levels and worker pool type. |
+| `database_url` | `str` | `"postgresql+asyncpg://postgres:postgres@localhost:5432/postgres"` | `DATABASE_URL` | PostgreSQL connection URL. Must use the `asyncpg` driver for async support. |
+| `celery_broker_url` | `str` | `"redis://localhost:6379/0"` | `CELERY_BROKER_URL` | Redis URL for the Celery message broker. Also used for RPC spec publishing, heartbeat, and WebSocket notification pub/sub. |
+| `celery_result_backend` | `str` | `"redis://localhost:6379/0"` | `CELERY_RESULT_BACKEND` | Redis URL for Celery task result storage. |
+| `jwt_secret` | `str` | `"dummy_value"` | `JWT_SECRET` | Secret key for JWT token signing and verification. |
+| `rpc_base_url` | `str` | `"http://localhost:8000"` | `RPC_BASE_URL` | Base URL for this deployment's RPC services. Published to Redis for remote discovery. |
+
+### Pydantic Config
+
+| Option | Value | Description |
+|--------|-------|-------------|
+| `env_file` | `".env"` | Path to the environment file |
+| `env_file_encoding` | `"utf-8"` | Encoding of the environment file |
+
+### Example `.env` File
+
+```ini
+ENVIRONMENT=dev
+DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/mydb
+CELERY_BROKER_URL=redis://localhost:6379/0
+CELERY_RESULT_BACKEND=redis://localhost:6379/1
+JWT_SECRET=your-secret-key-here
+RPC_BASE_URL=http://localhost:8000
+```
+
+<Aside type="caution">
+The default values for `database_url`, `celery_broker_url`, and `jwt_secret` are placeholder values. Always set these via environment variables or `.env` in any non-local environment.
+</Aside>
+
+### Adding Custom Settings
+
+Extend the `Settings` class in `src/config/settings.py` to add your own fields:
+
+```python
+class Settings(BaseSettings):
+    # ... existing fields ...
+
+    # Custom fields
+    stripe_api_key: str = ""
+    stripe_webhook_secret: str = ""
+    max_upload_size: int = 10_485_760  # 10MB
+    billing_host_url: str = "http://localhost:8001"
+    billing_api_key: str = ""
+```
+
+All custom fields automatically support environment variable loading. The env var name is the uppercased field name (e.g. `STRIPE_API_KEY`).
+
+---
+
+## Celery Configuration
+
+`common.q`
+
+Celery is configured in `src/common/q.py`. The configuration is applied via `celery_app.conf.update()`.
+
+### Configuration Keys
+
+| Key | Value | Description |
+|-----|-------|-------------|
+| `task_serializer` | `"json"` | Serialization format for task messages |
+| `accept_content` | `["json"]` | Accepted content types for deserialization |
+| `result_serializer` | `"json"` | Serialization format for task results |
+| `timezone` | `"UTC"` | Timezone for Celery scheduling |
+| `enable_utc` | `True` | Use UTC for all timestamps |
+| `task_track_started` | `True` | Track when tasks transition to the STARTED state |
+| `task_time_limit` | `3600` | Global hard timeout in seconds (1 hour) |
+| `worker_pool` | `"threads"` (dev) / `"prefork"` (other) | Worker pool implementation. Uses threads in development for easier debugging. |
+| `worker_concurrency` | `2` | Default number of concurrent workers |
+| `worker_prefetch_multiplier` | `1` | Number of messages to prefetch per worker. Set to 1 for fair task distribution. |
+| `beat_scheduler` | `"redbeat.RedBeatScheduler"` | Redis-backed beat scheduler for schedule persistence across restarts |
+| `redbeat_redis_url` | `settings.celery_broker_url` | Redis URL for RedBeat schedule storage |
+| `redbeat_key_prefix` | `"celery:beat:"` | Key prefix for RedBeat entries in Redis |
+| `broker_connection_retry_on_startup` | `True` | Retry broker connection if unavailable at startup |
+| `beat_schedule` | `{}` | Periodic task schedule (empty by default; add entries as needed) |
+
+<Aside type="tip">
+The `tasks worker` CLI command lets you override `worker_pool` (`--pool`) and `worker_concurrency` (`--concurrency`) at runtime without changing the configuration file.
+</Aside>
+
+---
+
+## Database Pool Configuration
+
+`database.postgres`
+
+Singularity configures two SQLAlchemy engines: an async engine for FastAPI endpoints and a sync engine for Celery tasks.
+
+### Async Engine (FastAPI)
+
+| Parameter | Value | Description |
+|-----------|-------|-------------|
+| `poolclass` | `AsyncAdaptedQueuePool` | Async-compatible connection pool |
+| `pool_size` | `20` | Maximum number of persistent connections in the pool |
+| `pool_timeout` | `3600` | Seconds to wait for a connection from the pool before raising an error |
+| `pool_pre_ping` | `True` | Issue a `SELECT 1` before reusing a connection to verify it is still alive |
+| `echo` | `False` | Disable SQL statement logging |
+
+### Sync Engine (Celery Workers)
+
+| Parameter | Value | Description |
+|-----------|-------|-------------|
+| `poolclass` | `QueuePool` | Standard synchronous connection pool |
+| `pool_size` | `100` | Maximum number of persistent connections |
+| `max_overflow` | `200` | Maximum number of connections beyond `pool_size` allowed temporarily |
+| `pool_timeout` | `30` | Seconds to wait for a connection from the pool |
+| `pool_pre_ping` | `True` | Verify connections before reuse |
+| `echo` | `False` | Disable SQL statement logging |
+
+### Session Configuration
+
+Both session factories use `expire_on_commit=False` to allow access to object attributes after a commit without requiring a refresh.
+
+```python
+# Async session (for services)
+async_session = async_sessionmaker[AsyncSession](async_engine, class_=AsyncSession, expire_on_commit=False)
+
+# Sync session (for Celery tasks)
+sync_session = sessionmaker[Session](sync_engine, class_=Session, expire_on_commit=False)
+```
+
+### get_db() Dependency
+
+The `get_db()` async generator is available as a FastAPI dependency for direct use in route handlers:
+
+```python
+from database import get_db
+
+@router.get("/users")
+async def list_users(db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(User))
+    return result.scalars().all()
+```
+
+<Aside type="note">
+The sync database URL is derived automatically from `settings.database_url` by replacing `postgresql+asyncpg://` with `postgresql://`. No separate env var is needed.
+</Aside>
+
+---
+
+## Logging Configuration
+
+`common.logger`
+
+Singularity uses [Loguru](https://github.com/Delgan/loguru) for structured logging. The logging level and targets are determined by the `environment` setting.
+
+### Logging Levels per Environment
+
+| Environment | Level | Targets | Details |
+|-------------|-------|---------|---------|
+| `dev` | `DEBUG` | `stderr` + file | Logs to both console and `logs/app.log` (rotated at 10 MB) |
+| `beta` | `DEBUG` | `stderr` | Console-only debug logging |
+| `prod` | `INFO` | `stderr` | Console-only, info level and above |
+
+### Usage
+
+```python
+from common.logger import log as logger
+
+# Structured logging
+logger.info("Task completed", task_name="send_email", duration_ms=150)
+logger.error("Payment failed", order_id="123", error="Insufficient funds")
+logger.debug("RPC call", caller="orders", target="payments", method="charge")
+```
+
+Loguru supports rich contextual logging via keyword arguments. Each key-value pair becomes a structured field in the log output.
+
+---
+
+## Redis Connection Settings
+
+Redis is used for three purposes in Singularity:
+
+| Purpose | Config Field | Redis Key Pattern |
+|---------|-------------|-------------------|
+| Celery broker (task queue) | `celery_broker_url` | Managed by Celery |
+| Celery result backend | `celery_result_backend` | Managed by Celery |
+| RPC service discovery | `celery_broker_url` | `singularity:rpc:services:{name}`, `singularity:rpc:spec` |
+| RedBeat scheduler | `celery_broker_url` | `celery:beat:*` |
+| WebSocket notifications | `celery_broker_url` | Pub/sub channel: `task_notifications` |
+
+<Aside type="note">
+All Redis connections currently share the same URL (`celery_broker_url`). If you need to separate them (e.g. different Redis instances for broker vs. RPC), you can add additional fields to the `Settings` class and update the relevant modules.
+</Aside>
+
+### RPC Redis Keys
+
+| Key | TTL | Content | Set By |
+|-----|-----|---------|--------|
+| `singularity:rpc:services:{name}` | 60s | JSON spec for a single service (base_url, blacklist, methods) | `RPCRegistry.publish_to_redis()` |
+| `singularity:rpc:spec` | 60s | Full RPC spec for all local services | `RPCRegistry.publish_to_redis()` |
+
+### RPC Heartbeat
+
+| Setting | Value | Description |
+|---------|-------|-------------|
+| Interval | 30 seconds | How often the heartbeat refreshes Redis keys |
+| TTL | 60 seconds | Time-to-live for each Redis key |
+| Disable flag | `--no-heartbeat` | CLI flag on `app.py` that sets `SINGULARITY_NO_HEARTBEAT=1` |
+
+If the heartbeat is disabled, RPC keys will expire after 60 seconds and remote services will no longer be discoverable.
+
+---
+
+## Environment Variable Summary
+
+Complete list of all environment variables recognized by Singularity:
+
+| Env Var | Required | Default | Used By |
+|---------|----------|---------|---------|
+| `ENVIRONMENT` | No | `"dev"` | Settings, Logger, Celery pool selection |
+| `DATABASE_URL` | Yes | _(placeholder)_ | SQLAlchemy engines (async + sync) |
+| `CELERY_BROKER_URL` | Yes | _(placeholder)_ | Celery, RPC Redis, RedBeat, WebSocket notifications |
+| `CELERY_RESULT_BACKEND` | Yes | _(placeholder)_ | Celery result storage |
+| `JWT_SECRET` | Yes | _(placeholder)_ | JWT authentication |
+| `RPC_BASE_URL` | No | `"http://localhost:8000"` | RPC spec generation, endpoint prefix |
+| `SINGULARITY_NO_HEARTBEAT` | No | _(unset)_ | Set to `"1"` to disable RPC heartbeat (set automatically by `--no-heartbeat`) |
