@@ -51,7 +51,6 @@ class ScriptRunner:
     """
     scripts_path = Path(self.scripts_directory)
     if not scripts_path.exists():
-      print(f"⚠️  Scripts directory not found: {self.scripts_directory}")
       return []
 
     discovered = []

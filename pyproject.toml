@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 scripts = "cli.scripts:main"
 tasks = "cli.tasks:main"
+services = "cli.services:main"
 
 
 
@@ -32,7 +33,9 @@ dev = [
     "psycopg2-binary>=2.9.11",
     "redis>=7.1.1",
     "ruff>=0.15.0",
+    "types-pyyaml>=6.0.12.20250915",
     "types-requests>=2.32.4.20260107",
+    "types-ujson>=5.10.0.20250822",
 ]
 
 [build-system]
