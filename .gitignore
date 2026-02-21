@@ -61,6 +61,11 @@ coverage.xml
 .pytest_cache/
 cover/
 
+# Docs (Starlight / Astro)
+docs/node_modules/
+docs/dist/
+docs/.astro/
+
 # Sphinx documentation
 docs/_build/
 
