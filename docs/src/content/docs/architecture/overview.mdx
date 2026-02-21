@@ -1,0 +1,307 @@
+---
+title: Architecture Overview
+description: Understand Singularity's modular monolith design, request lifecycle, application lifespan events, and core design principles.
+---
+
+import { Steps, Aside, Card, CardGrid } from '@astrojs/starlight/components';
+
+Singularity is a **modular monolith** -- a single deployable unit that enforces strict module boundaries internally. This page explains the philosophy behind that choice, walks through the full system architecture, and details how a request travels from client to database and back.
+
+## Modular Monolith Philosophy
+
+Microservices solve organizational scaling problems (independent teams, independent deployments) but introduce significant operational complexity: distributed tracing, network partitions, data consistency, and deployment orchestration. For most projects -- especially early-stage ones -- that complexity is not justified.
+
+Singularity takes a different approach:
+
+<CardGrid>
+  <Card title="Single Deployment">
+    One process, one deploy target, one log stream. No service mesh, no API gateway, no orchestration layer needed to get started.
+  </Card>
+  <Card title="Strict Module Boundaries">
+    Services are isolated directories with their own models, schemas, and routes. Cross-service communication goes through the RPC layer -- never via direct imports.
+  </Card>
+  <Card title="Microservice-Ready">
+    When the time comes to extract a service into its own deployment, the RPC system already supports remote HTTP calls via Redis-backed discovery. The migration path is built in.
+  </Card>
+  <Card title="Convention Over Configuration">
+    Drop a `service.py` file in the right directory and it is auto-discovered, injected with dependencies, and mounted on the API. No registration boilerplate.
+  </Card>
+</CardGrid>
+
+<Aside type="tip">
+  The modular monolith is not a compromise -- it is a deliberate architectural choice. You get the isolation benefits of microservices without the operational tax, and a clear migration path when you outgrow a single process.
+</Aside>
+
+---
+
+## Full Architecture Diagram
+
+The following diagram shows every major component in the system and how they connect. External clients and webhook providers enter through the FastAPI layer. The Manager orchestrates service registration and dependency injection. The RPC Registry handles both local in-process calls and remote HTTP discovery via Redis. Background tasks flow through Redis into Celery workers.
+
+```mermaid
+---
+config:
+  layout: dagre
+  theme: dark
+  themeVariables:
+    primaryColor: "#1f1f1f"
+    edgeLabelBackground: "#1f1f1f"
+    mainBkg: "#121212"
+    clusterBkg: "#1a1a1a"
+    clusterBorder: "#333333"
+    lineColor: "#e0e0e0"
+---
+graph TD
+    %% --- TOP LAYER: EXTERNAL ACCESS ---
+    subgraph ClientLayer ["External Access"]
+        Client([Client / Browser])
+        WebhookSrc([Webhook Provider])
+    end
+
+    %% --- SIDE LAYER: CLI ---
+    CLI["CLI Tools"]
+
+    %% --- MIDDLE LAYER: APP CORE ---
+    subgraph AppCore ["Application Core"]
+        direction TB
+        API["FastAPI App"]
+        Manager["Service Manager"]
+
+        subgraph Services ["Domain Services"]
+            direction LR
+            ServiceA["User Service"]
+            MoreServices["..."]
+            ServiceB["Payment Service"]
+            WebhookSvc["Webhook Service"]
+        end
+
+        RPC["RPC Registry"]
+        Tasks["Task Runner"]
+    end
+
+    %% --- RIGHT LAYER: REMOTE ---
+    Remote([Remote Microservice])
+
+    %% --- BOTTOM LAYER: INFRASTRUCTURE ---
+    subgraph Infra ["Infrastructure"]
+        direction TB
+        DB[("PostgreSQL")]
+        Redis[("Redis")]
+        Worker["Celery Worker"]
+    end
+
+    %% --- CONNECTIONS ---
+
+    %% 1. Ingress
+    Client -->|HTTP / WebSocket| API
+    WebhookSrc -->|POST Event| API
+    API -->|Route| Manager
+
+    %% 2. CLI Management
+    CLI -.->|Manage| Manager
+
+    %% 3. Dependency Injection
+    Manager -->|Inject| ServiceA
+    Manager -.->|Any # of Services| MoreServices
+    Manager -->|Inject| ServiceB
+    Manager -->|Inject| WebhookSvc
+    Manager -->|Inject| Tasks
+
+    %% 4. Inter-service RPC
+    ServiceA <-->|RPC Call| RPC
+    ServiceB <-->|RPC Call| RPC
+    RPC -->|Heartbeat / Publish| Redis
+    RPC <-.->|HTTP Discovery| Remote
+
+    %% 5. Data Persistence
+    ServiceA -->|SQL Query| DB
+    ServiceB -->|SQL Query| DB
+
+    %% 6. Async Worker Flow
+    Tasks -->|Push Job| Redis
+    Redis -->|Consume| Worker
+    Worker -.->|Async Result| Redis
+    Redis -.->|Pub/Sub Notify| API
+
+    %% --- STYLING (Dark Mode Optimized) ---
+    classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px;
+    classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px;
+    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px;
+    classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px;
+    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px;
+    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px;
+    classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5;
+
+    class Client,WebhookSrc client;
+    class API,Manager,ServiceA,ServiceB,WebhookSvc,Tasks app;
+    class DB,Redis infra;
+    class Worker worker;
+    class RPC,Remote rpc;
+    class CLI cli;
+    class MoreServices placeholder;
+
+    linkStyle default stroke:#cfd8dc,stroke-width:2px,fill:none;
+```
+
+---
+
+## Request Lifecycle
+
+Every HTTP request follows the same path through the system. Middleware layers execute in registration order before the request reaches the router. The router dispatches to the correct service method, which performs business logic -- typically involving database access -- and returns a response that travels back through the middleware stack.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant FastAPI
+    participant Middleware as Middleware Stack
+    participant Router
+    participant Service as Service Layer
+    participant DB as PostgreSQL
+
+    Client->>FastAPI: HTTP GET /api/v1/users
+    FastAPI->>Middleware: Process request (CORS, Rate Limit, Exception Handler)
+    Middleware->>Router: Route to handler
+    Router->>Service: UsersService.get()
+    Service->>DB: SELECT * FROM users
+    DB-->>Service: Result rows
+    Service-->>Router: {"users": [...]}
+    Router-->>Middleware: Response passes back through stack
+    Middleware-->>FastAPI: Final response with headers
+    FastAPI-->>Client: 200 OK + JSON body
+```
+
+<Aside>
+  WebSocket connections follow a similar path but upgrade to a persistent bidirectional channel after the initial handshake. Webhook requests are POST endpoints handled by `BaseWebhook` subclasses that verify signatures before dispatching to event handlers.
+</Aside>
+
+### What Happens at Each Layer
+
+| Layer | Responsibility | Key Code |
+|---|---|---|
+| **FastAPI** | ASGI server, lifespan management, OpenAPI docs | `src/app.py` |
+| **CORS Middleware** | Origin validation, preflight responses | `CORSMiddleware` in `app.py` |
+| **Rate Limiter** | Sliding-window per-IP throttling (100 req / 60s default) | `src/middlewares/ratelimit.py` |
+| **Exception Handler** | Catch unhandled exceptions, structured error responses in dev | `src/middlewares/exceptions.py` |
+| **Router** | URL path to service method dispatch | Auto-generated by `Manager` |
+| **Service** | Business logic, database access, RPC calls | `src/services/<name>/service.py` |
+| **Database** | Async SQLAlchemy sessions, connection pooling | `src/database/postgres.py` |
+
+---
+
+## Application Lifespan
+
+The application goes through a precise sequence of steps from process start to serving requests, and an orderly teardown on shutdown. Understanding this flow is critical for knowing when services, RPC, and the heartbeat become available.
+
+```mermaid
+flowchart TD
+    A["Module Load: app.py imported"] --> B["Manager created with FastAPI app"]
+    B --> C["manager.register_middlewares()"]
+    C --> D["manager.register_services()"]
+    D --> D1["Scan src/services/ recursively"]
+    D1 --> D2["Skip __base, __pycache__, disabled"]
+    D2 --> D3["Import service.py, find *Service class"]
+    D3 --> D4["Inspect __init__ for acquire parameter"]
+    D4 --> D5["Inject Acquire if needed, set _service_name"]
+    D5 --> D6["Register router with FastAPI"]
+    D6 --> D7["Collect RPC-exposed services"]
+    D7 --> E["manager._init_rpc()"]
+    E --> E1["Register services in RPCRegistry"]
+    E1 --> E2["Generate RPC spec"]
+    E2 --> F["uvicorn / gunicorn starts"]
+    F --> G["lifespan: manager.startup()"]
+    G --> H["registry.publish_to_redis(ttl=60)"]
+    H --> I["registry.discover_remote()"]
+    I --> J{"Heartbeat enabled?"}
+    J -->|"Yes"| K["Start _heartbeat_loop (30s interval)"]
+    J -->|"No (--no-heartbeat)"| L["Skip heartbeat"]
+    K --> M["Server running, accepting requests"]
+    L --> M
+    M --> N["lifespan: manager.shutdown()"]
+    N --> O["Cancel heartbeat task"]
+    O --> P["registry.remove_from_redis()"]
+    P --> Q["Process exit"]
+```
+
+### Startup Phase (Synchronous)
+
+The synchronous portion runs when the module is first imported, before the ASGI server starts accepting connections:
+
+<Steps>
+1. **Manager creation** -- A `Manager` instance is created with the FastAPI app and a default `/api` prefix. It instantiates an `Acquire` DI container.
+
+2. **Middleware registration** -- `register_middlewares()` scans `src/middlewares/` for Python files containing a `Middleware` class and adds each to the FastAPI middleware stack. Middlewares that accept `acquire` in `__init__` receive the DI container.
+
+3. **Service registration** -- `register_services()` recursively scans `src/services/`, skipping `__base`, `__pycache__`, and entries listed in `.services_disabled`. For each `service.py` found, it imports the module, locates the `*Service` class, inspects whether `__init__` accepts an `acquire` parameter, and injects accordingly.
+
+4. **RPC initialization** -- `_init_rpc()` registers all services with `rpc_exposed = True` in the `RPCRegistry` and generates the RPC spec.
+</Steps>
+
+### Startup Phase (Asynchronous)
+
+Once uvicorn or gunicorn starts the ASGI server, the `lifespan` context manager fires:
+
+<Steps>
+1. **Publish to Redis** -- The RPC spec is published to Redis with a 60-second TTL so other deployments can discover this instance's services.
+
+2. **Discover remote** -- The registry queries Redis for specs published by other deployments, registering any remote services for HTTP-based RPC calls.
+
+3. **Heartbeat** -- If heartbeat is enabled (default), an async task refreshes the Redis TTL every 30 seconds. Disable with `--no-heartbeat` for development or single-instance deployments.
+</Steps>
+
+### Shutdown Phase
+
+<Steps>
+1. **Cancel heartbeat** -- The background heartbeat task is cancelled and awaited.
+
+2. **Remove from Redis** -- The RPC spec keys are deleted from Redis so other deployments stop routing traffic to this instance.
+</Steps>
+
+---
+
+## Design Principles
+
+Singularity is built on three core principles that inform every design decision in the framework.
+
+### Auto-Discovery
+
+Services, middlewares, tasks, and scripts are all discovered automatically by scanning the filesystem. There are no registration arrays to maintain, no import lists to keep in sync. The conventions are:
+
+| Component | Location | Discovery Rule |
+|---|---|---|
+| Services | `src/services/<path>/service.py` | Class name ends with `Service` |
+| Middlewares | `src/middlewares/<name>.py` | Class named `Middleware` |
+| Tasks | `src/tasks/executable/<name>.py` | Functions decorated with `@task` |
+| Scripts | `src/scripts/executable/<name>.py` | Classes inheriting from `BaseScript` |
+
+### Convention Over Configuration
+
+Singularity minimizes configuration by defining sensible defaults and consistent patterns:
+
+- **URL routing** is derived from the directory path: `src/services/v1/payments/service.py` mounts at `/api/v1/payments`.
+- **HTTP methods** map to method names: define `async def get(self)` and you get a `GET` endpoint.
+- **Custom routes** use `http_exposed` with a simple `method=path` syntax: `"get=status"` maps to `get_status()`.
+- **Service names** for RPC are the directory name, injected automatically as `_service_name`.
+
+### Dependency Injection
+
+The `Acquire` container holds all shared resources -- database sessions, settings, the task runner, the WebSocket manager, caches, and utilities. The Manager inspects each service's `__init__` signature: if it accepts `acquire`, it receives the container. Services that do not need shared resources can omit the parameter entirely.
+
+```python
+# Service WITH dependency injection
+class PaymentsService(Service):
+    def __init__(self, acquire):
+        super().__init__(acquire)
+        self.db = acquire.db_session
+        self.settings = acquire.settings
+
+# Service WITHOUT dependency injection
+class HealthService(Service):
+    async def get(self):
+        return {"status": "healthy"}
+```
+
+<Aside type="caution">
+  The `Acquire` container is a singleton created once by the Manager. All services share the same instance. This is by design -- it ensures consistent access to database sessions, settings, and other resources across the entire application.
+</Aside>
+
+Both patterns are valid. The Manager handles both transparently, keeping service code focused on business logic rather than infrastructure wiring.

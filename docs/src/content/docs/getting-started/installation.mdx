@@ -1,0 +1,198 @@
+---
+title: Installation
+description: Step-by-step guide to installing Singularity, configuring your environment, and running the development and production servers.
+---
+
+import { Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## Prerequisites
+
+Before you begin, make sure you have the following installed on your system:
+
+| Requirement | Version | Purpose |
+|---|---|---|
+| **Python** | 3.12+ | Runtime for the application and all CLI tools |
+| **uv** | Latest | Fast Python package manager (replaces pip/poetry) |
+| **Redis** | 6.0+ | Message broker for Celery tasks, RPC heartbeat, and Pub/Sub |
+| **PostgreSQL** | 14+ | Primary database (optional for simple demos -- a dummy URL is provided by default) |
+
+### Installing uv
+
+If you do not have `uv` installed yet, you can install it with a single command:
+
+<Tabs>
+  <TabItem label="macOS / Linux">
+    ```bash
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    ```bash
+    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+    ```
+  </TabItem>
+  <TabItem label="pip">
+    ```bash
+    pip install uv
+    ```
+  </TabItem>
+</Tabs>
+
+---
+
+## Installation
+
+<Steps>
+
+1. **Clone the repository**
+
+   ```bash
+   git clone https://github.com/pratyush618/singularity-fm.git
+   cd singularity-fm
+   ```
+
+2. **Install dependencies**
+
+   `uv sync` reads `pyproject.toml`, creates a virtual environment, and installs all dependencies (including dev tools like `ruff`, `mypy`, and `pytest`):
+
+   ```bash
+   uv sync
+   ```
+
+   This also installs the three CLI entry points (`services`, `tasks`, `scripts`) as console scripts, so they are available on your PATH inside the virtual environment.
+
+3. **Set up your environment file**
+
+   Copy the example environment file and edit it to match your local infrastructure:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Open `.env` and configure at minimum:
+
+   ```bash
+   ENVIRONMENT=dev
+   DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/your_db
+   CELERY_BROKER_URL=redis://localhost:6379/0
+   CELERY_RESULT_BACKEND=redis://localhost:6379/0
+   JWT_SECRET=your-secret-key
+   RPC_BASE_URL=http://localhost:8000
+   ```
+
+   See the [Configuration](/singularity-fm/getting-started/configuration/) page for a complete list of all environment variables.
+
+4. **Verify the installation**
+
+   Run a quick check to make sure everything is wired up:
+
+   ```bash
+   # List all discovered services
+   uv run services list
+   ```
+
+   You should see the default services (auth, users, etc.) listed in the output.
+
+</Steps>
+
+---
+
+## Running the Server
+
+### Development Mode
+
+Development mode uses **Uvicorn** with hot reload enabled. This is the recommended mode for local development:
+
+```bash
+uv run python src/app.py --dev
+```
+
+This starts the server at `http://localhost:8000` with:
+- Auto-reload on file changes (excludes `src/scripts/`, `src/servers/`, `src/tests/`, and `*junk/`)
+- Debug-level logging to stderr and a rotating log file at `logs/app.log`
+- RPC heartbeat loop enabled by default (publishes service specs to Redis every 30 seconds)
+
+#### Disabling the RPC Heartbeat
+
+If you are working on a single instance and do not need Redis-backed RPC discovery, you can disable the heartbeat loop to avoid Redis connection errors:
+
+```bash
+uv run python src/app.py --dev --no-heartbeat
+```
+
+This sets the `SINGULARITY_NO_HEARTBEAT=1` environment variable, which tells the lifespan handler to skip the heartbeat coroutine.
+
+### Production Mode
+
+Production mode uses **Gunicorn** with Uvicorn workers for multi-process concurrency:
+
+```bash
+uv run python src/app.py --host 0.0.0.0 --port 8000 --workers 4
+```
+
+The full set of production flags:
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--host` | `str` | `0.0.0.0` | Bind address |
+| `--port` | `int` | `8000` | Bind port |
+| `--workers` | `int` | `4` | Number of Gunicorn worker processes |
+| `--timeout` | `int` | `600` | Worker timeout in seconds |
+| `--no-heartbeat` | flag | off | Disable the RPC heartbeat loop |
+
+Under the hood, the production command runs:
+
+```bash
+gunicorn src.app:app \
+  --log-level info \
+  --workers 4 \
+  --worker-class uvicorn.workers.UvicornWorker \
+  --bind 0.0.0.0:8000 \
+  --timeout 600 \
+  --keep-alive 10 \
+  --graceful-timeout 60 \
+  --pythonpath src
+```
+
+---
+
+## Verifying the Installation
+
+Once the server is running, verify it is responding correctly:
+
+```bash
+# Open the interactive API docs in your browser
+curl http://localhost:8000/docs
+
+# Check the RPC spec endpoint (returns the registry of all RPC-exposed services)
+curl http://localhost:8000/_rpc/spec
+```
+
+You can also open `http://localhost:8000/docs` in your browser to see the Swagger UI with all auto-discovered service routes.
+
+---
+
+## CLI Entry Points
+
+After `uv sync`, three CLI commands are available inside the virtual environment. These are defined as `[project.scripts]` in `pyproject.toml`:
+
+| Command | Entry Point | Purpose |
+|---|---|---|
+| `services` | `cli.services:main` | Manage services: list, create, delete, enable, validate, graph |
+| `tasks` | `cli.tasks:main` | Manage background tasks: list, run, worker, status |
+| `scripts` | `cli.scripts:main` | Manage database scripts: create, run, rollback, history |
+
+Run any of them with `uv run`:
+
+```bash
+uv run services list --detailed
+uv run tasks list
+uv run scripts list
+```
+
+---
+
+## Next Steps
+
+- [Project Structure](/singularity-fm/getting-started/project-structure/) -- Understand how the codebase is organized
+- [Configuration](/singularity-fm/getting-started/configuration/) -- Deep dive into settings and environment variables
