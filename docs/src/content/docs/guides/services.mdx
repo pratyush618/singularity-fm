@@ -404,6 +404,36 @@ class OrdersService:
   The blacklist is enforced at call time. If `"analytics"` is in the `blacklist`, then `rpc("analytics").payments.charge(...)` raises `RPCAccessDenied`. See the [RPC guide](/guides/rpc) for full details on blacklisting, remote calls, and the heartbeat system.
 </Aside>
 
+## Hooks
+
+Services support per-method `before`/`after`/`error` hooks for composable interception -- authentication, validation, logging, error recovery, and more. Hooks are declared as a class attribute and run around service method calls with zero overhead for services that don't use them.
+
+```python
+from services.__base.hooks import HookContext
+
+async def authenticate(ctx: HookContext):
+    if not ctx.kwargs.get("token"):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=401)
+
+class UsersService:
+    hooks = {
+        "before": {"all": [authenticate]},
+    }
+
+    def __init__(self, acquire):
+        self.acquire = acquire
+
+    async def get(self):
+        return {"users": []}
+```
+
+Services can also define async `setup()` and `teardown()` lifecycle methods, and declare `service_events` for automatic WebSocket broadcasts on CRUD operations.
+
+<Aside type="tip">
+  See the full [Hooks & Lifecycle guide](/singularity-fm/guides/hooks/) for execution flow diagrams, all hook patterns, service events, and complete examples.
+</Aside>
+
 ## The Acquire Container
 
 `Acquire` is the dependency injection container that the Manager passes into services whose `__init__` accepts an `acquire` parameter. It provides access to all shared resources:
@@ -646,9 +676,12 @@ When you run `uv run python src/app.py --dev`, the following sequence occurs:
 3. `manager.register_services()` recursively discovers all services, registers HTTP routes, and collects RPC-exposed services.
 4. `_init_rpc()` registers all collected RPC services in the `RPCRegistry` and generates the RPC spec.
 5. FastAPI's lifespan fires `manager.startup()`:
+   - Calls `setup()` on services that define it (in registration order).
    - Publishes the RPC spec to Redis with a 60-second TTL.
    - Discovers remote services from Redis.
    - Starts the heartbeat loop (every 30 seconds) unless `--no-heartbeat` is passed.
 6. The server begins accepting requests.
-7. On shutdown, `manager.shutdown()` cancels the heartbeat and removes the spec from Redis.
+7. On shutdown, `manager.shutdown()`:
+   - Calls `teardown()` on services that define it (in **reverse** registration order).
+   - Cancels the heartbeat and removes the spec from Redis.
 </Steps>

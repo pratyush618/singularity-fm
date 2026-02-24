@@ -273,6 +273,101 @@ Service Dependencies:
     notifications
 ```
 
+---
+
+### `services play`
+
+Interactive playground for testing a service with mocked dependencies. Instantiates the service using the testing harness (`ServiceTestClient` + `TestAcquire`) and drops into a REPL.
+
+```bash
+# Start a playground session
+services play users
+
+# Nested service path
+services play v1/billing
+```
+
+**Example session:**
+```
+  Singularity Playground -- users (UsersService)
+  Available methods: get, post, put, delete
+  RPC dependencies: billing (auto-mocked)
+
+  Commands: .help  .rpc  .ms  .calls  .quit
+
+  > users> get()
+    {"status": "ok", "users": []}
+
+  > users> post(data={"name": "John"})
+    {"status": "created", "data": {"name": "John"}}
+
+  > users> .rpc billing get_balance {"balance": 100}
+    OK: billing.get_balance -> {"balance": 100}
+
+  > users> .calls
+    RPC billing.get_balance({})
+
+  > users> .quit
+```
+
+**Dot commands:**
+
+| Command | Description |
+|---------|-------------|
+| `.help` | Show available methods with signatures |
+| `.rpc <name> <method> <json>` | Set a mock RPC response |
+| `.ms <name> <method> <json>` | Set a mock Microservice response |
+| `.calls` | Show all recorded RPC/MS calls |
+| `.quit` | Exit the playground |
+
+<Aside type="tip">
+  The playground auto-detects RPC and Microservice descriptors on the service class and creates empty mocks for each. You can override responses at any time with `.rpc` and `.ms` commands.
+</Aside>
+
+---
+
+### `services stubs`
+
+Generate typed Python stub classes from all RPC-exposed services. The stubs provide IDE autocomplete for inter-service RPC calls.
+
+```bash
+# Generate to the default path
+services stubs
+
+# Generate to a custom path
+services stubs --output ./my_stubs.py
+```
+
+**Options:**
+
+| Flag | Short | Default | Description |
+|------|-------|---------|-------------|
+| `--output` | `-o` | `src/microservices/__base/rpc/stubs.py` | Output file path |
+
+**Example output:**
+```python
+"""
+Auto-generated RPC stubs -- do not edit.
+Run `services stubs` to regenerate.
+"""
+from typing import Any
+
+class PaymentsRPC:
+  """Stub for 'payments' service."""
+  async def get(self) -> Any: ...
+  async def post(self, data: dict) -> Any: ...
+  async def get_status(self, payment_id: str) -> Any: ...
+
+class UsersRPC:
+  """Stub for 'users' service."""
+  async def get(self) -> Any: ...
+  async def post(self, data: dict) -> Any: ...
+```
+
+<Aside>
+  Stubs are generated via introspection -- they reflect the actual method signatures of your services. Regenerate after adding or modifying RPC-exposed service methods.
+</Aside>
+
   </TabItem>
 
   <TabItem label="tasks">

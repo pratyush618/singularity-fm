@@ -59,8 +59,28 @@
 }
 
 /* ── Tables ── */
-:root[data-theme='dark'] table {
+.sl-markdown-content {
+  overflow-x: auto;
+}
+
+table {
   border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+}
+
+table th,
+table td {
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+}
+
+table th {
+  white-space: nowrap;
+}
+
+table td code {
+  white-space: nowrap;
 }
 
 :root[data-theme='dark'] table th {
@@ -79,6 +99,23 @@
 
 :root[data-theme='dark'] table tr:hover {
   background: #1a1d25;
+}
+
+:root[data-theme='light'] table th {
+  background: #f0f2f5;
+  border-bottom: 2px solid #2e7d32;
+}
+
+:root[data-theme='light'] table td {
+  border-color: #d4d7dd;
+}
+
+:root[data-theme='light'] table tr:nth-child(even) {
+  background: #f8f9fa;
+}
+
+:root[data-theme='light'] table tr:hover {
+  background: #f0f2f5;
 }
 
 /* ── Sidebar active state ── */

@@ -187,6 +187,7 @@ export default defineConfig({
           label: 'Guides',
           items: [
             { label: 'Services', slug: 'guides/services' },
+            { label: 'Hooks & Lifecycle', slug: 'guides/hooks' },
             { label: 'Inter-Service RPC', slug: 'guides/rpc' },
             { label: 'Webhooks', slug: 'guides/webhooks' },
             { label: 'Background Tasks', slug: 'guides/background-tasks' },
