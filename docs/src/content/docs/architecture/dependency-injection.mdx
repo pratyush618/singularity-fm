@@ -37,30 +37,16 @@ class Acquire:
 The following diagram shows how Acquire connects to infrastructure resources and how the Manager distributes it to services:
 
 ```mermaid
-flowchart TD
-    Acquire["Acquire Container"]
-
-    Acquire --> Settings["settings\n(Pydantic BaseSettings)"]
-    Acquire --> DB["db_session\n(async_sessionmaker)"]
-    Acquire --> Tasks["tasks\n(TaskRunner)"]
-    Acquire --> WSM["ws_manager\n(WebSocketManager)"]
-    Acquire --> SyncCache["cache\n(In-memory Cache)"]
-    Acquire --> AsyncCache["deps_cache\n(Redis / InMemoryAsync)"]
-    Acquire --> Logger["logger\n(Loguru)"]
-    Acquire --> Schemas["schemas\n(Auto-discovered)"]
-    Acquire --> Utils["utils\n(Auth, ModuleLoader)"]
-
-    Manager["Service Manager"]
-    Manager -->|"inject"| UserSvc["UserService(acquire)"]
-    Manager -->|"inject"| PaymentSvc["PaymentsService(acquire)"]
-    Manager -->|"inject"| WebhookSvc["WebhookService(acquire)"]
-
-    UserSvc -->|"uses"| DB
-    UserSvc -->|"uses"| Tasks
-    PaymentSvc -->|"uses"| DB
-    PaymentSvc -->|"uses"| Settings
-    WebhookSvc -->|"uses"| Settings
-    WebhookSvc -->|"uses"| Logger
+---
+config:
+  layout: elk
+---
+flowchart LR
+    Acquire["Acquire Container"] --> Settings["settings\n(Pydantic BaseSettings)"] & DB["db_session\n(async_sessionmaker)"] & Tasks["tasks\n(TaskRunner)"] & WSM["ws_manager\n(WebSocketManager)"] & SyncCache["cache\n(In-memory Cache)"] & AsyncCache["deps_cache\n(Redis / InMemoryAsync)"] & Logger["logger\n(Loguru)"] & Schemas["schemas\n(Auto-discovered)"] & Utils["utils\n(Auth, ModuleLoader)"]
+    Manager["Service Manager"] -- inject --> UserSvc["UserService(acquire)"] & PaymentSvc["PaymentsService(acquire)"] & WebhookSvc["WebhookService(acquire)"]
+    UserSvc -- uses --> DB & Tasks
+    PaymentSvc -- uses --> DB & Settings
+    WebhookSvc -- uses --> Settings & Logger
 ```
 
 ### Available Resources

@@ -51,109 +51,81 @@ Singularity follows a **modular monolith** pattern. The application core consist
 ```mermaid
 ---
 config:
-  layout: dagre
+  layout: elk
   theme: dark
   themeVariables:
-    primaryColor: "#1f1f1f"
-    edgeLabelBackground: "#1f1f1f"
-    mainBkg: "#121212"
-    clusterBkg: "#1a1a1a"
-    clusterBorder: "#333333"
-    lineColor: "#e0e0e0"
+    primaryColor: '#1f1f1f'
+    edgeLabelBackground: '#1f1f1f'
+    mainBkg: '#121212'
+    clusterBkg: '#1a1a1a'
+    clusterBorder: '#333333'
+    lineColor: '#e0e0e0'
 ---
-graph TD
-    %% --- TOP LAYER: EXTERNAL ACCESS ---
-    subgraph ClientLayer ["External Access"]
-        Client([Client / Browser])
-        WebhookSrc([Webhook Provider])
-    end
-
-    %% --- SIDE LAYER: CLI ---
-    CLI["CLI Tools"]
-
-    %% --- MIDDLE LAYER: APP CORE ---
-    subgraph AppCore ["Application Core"]
-        direction TB
+flowchart TB
+ subgraph ClientLayer["External Access"]
+        Client(["Client / Browser"])
+        WebhookSrc(["Webhook Provider"])
+  end
+ subgraph Services["Domain Services"]
+    direction LR
+        ServiceA["User Service"]
+        MoreServices["..."]
+        ServiceB["Payment Service"]
+        WebhookSvc["Webhook Service"]
+  end
+ subgraph AppCore["Application Core"]
+    direction TB
         API["FastAPI App"]
         Manager["Service Manager"]
-
-        subgraph Services ["Domain Services"]
-            direction LR
-            ServiceA["User Service"]
-            MoreServices["..."]
-            ServiceB["Payment Service"]
-            WebhookSvc["Webhook Service"]
-        end
-
+        Services
         RPC["RPC Registry"]
         Tasks["Task Runner"]
-    end
-
-    %% --- RIGHT LAYER: REMOTE ---
-    Remote([Remote Microservice])
-
-    %% --- BOTTOM LAYER: INFRASTRUCTURE ---
-    subgraph Infra ["Infrastructure"]
-        direction TB
+  end
+ subgraph Infra["Infrastructure"]
+    direction TB
         DB[("PostgreSQL")]
         Redis[("Redis")]
         Worker["Celery Worker"]
-    end
+  end
+    Client -- HTTP / WebSocket --> API
+    WebhookSrc -- POST Event --> API
+    API -- Route --> Manager
+    CLI["CLI Tools"] -. Manage .-> Manager
+    Manager -- Inject --> ServiceA & ServiceB & WebhookSvc & Tasks
+    Manager -. Any # of Services .-> MoreServices
+    ServiceA <-- RPC Call --> RPC
+    ServiceB <-- RPC Call --> RPC
+    RPC -- Heartbeat / Publish --> Redis
+    RPC <-. HTTP Discovery .-> Remote(["Remote Microservice"])
+    ServiceA -- SQL Query --> DB
+    ServiceB -- SQL Query --> DB
+    Tasks -- Push Job --> Redis
+    Redis -- Consume --> Worker
+    Worker -. Async Result .-> Redis
+    Redis -. Pub/Sub Notify .-> API
 
-    %% --- CONNECTIONS ---
-
-    %% 1. Ingress
-    Client -->|HTTP / WebSocket| API
-    WebhookSrc -->|POST Event| API
-    API -->|Route| Manager
-
-    %% 2. CLI Management
-    CLI -.->|Manage| Manager
-
-    %% 3. Dependency Injection
-    Manager -->|Inject| ServiceA
-    Manager -.->|Any # of Services| MoreServices
-    Manager -->|Inject| ServiceB
-    Manager -->|Inject| WebhookSvc
-    Manager -->|Inject| Tasks
-
-    %% 4. Inter-service RPC
-    ServiceA <-->|RPC Call| RPC
-    ServiceB <-->|RPC Call| RPC
-    RPC -->|Heartbeat / Publish| Redis
-    RPC <-.->|HTTP Discovery| Remote
-
-    %% 5. Data Persistence
-    ServiceA -->|SQL Query| DB
-    ServiceB -->|SQL Query| DB
-
-    %% 6. Async Worker Flow
-    Tasks -->|Push Job| Redis
-    Redis -->|Consume| Worker
-    Worker -.->|Async Result| Redis
-    Redis -.->|Pub/Sub Notify| API
-
-    %% --- STYLING (Dark Mode Optimized) ---
-    %% Deep backgrounds with bright/neon borders for high contrast
-
-    classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px;
-    classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px;
-    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px;
-    classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px;
-    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px;
-    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px;
-    classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5;
-
-    class Client,WebhookSrc client;
-    class API,Manager,ServiceA,ServiceB,WebhookSvc,Tasks app;
-    class DB,Redis infra;
-    class Worker worker;
-    class RPC,Remote rpc;
-    class CLI cli;
-    class MoreServices placeholder;
-
-    %% Light grey connection lines to stand out against the dark background
-    linkStyle default stroke:#cfd8dc,stroke-width:2px,fill:none;
+     Client:::client
+     WebhookSrc:::client
+     ServiceA:::app
+     MoreServices:::placeholder
+     ServiceB:::app
+     WebhookSvc:::app
+     API:::app
+     Manager:::app
+     RPC:::rpc
+     Tasks:::app
+     DB:::infra
+     Redis:::infra
+     Worker:::worker
+     CLI:::cli
+     Remote:::rpc
+    classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px
+    classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px
+    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px
+    classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px
+    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px
+    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px
+    classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5
 ```
 
 ---

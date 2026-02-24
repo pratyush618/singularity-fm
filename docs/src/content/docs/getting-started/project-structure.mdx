@@ -200,10 +200,11 @@ The following diagram shows how the main modules depend on each other at the imp
 config:
   theme: dark
   themeVariables:
-    primaryColor: "#1f1f1f"
-    edgeLabelBackground: "#1f1f1f"
-    mainBkg: "#121212"
-    lineColor: "#e0e0e0"
+    primaryColor: '#1f1f1f'
+    edgeLabelBackground: '#1f1f1f'
+    mainBkg: '#121212'
+    lineColor: '#e0e0e0'
+  layout: elk
 ---
 graph TD
     subgraph EntryPoints ["Entry Points"]
@@ -234,38 +235,26 @@ graph TD
         DB["database.postgres"]
         Middlewares["middlewares/"]
     end
-
-    %% app.py dependencies
     App -->|creates| Manager
     App -->|imports| Registry
     App -->|mounts| Middlewares
-
-    %% Manager internals
     Manager -->|instantiates| Acquire
     Manager -->|uses| Discovery
     Manager -.->|scans| Services["services/*"]
     Manager -.->|scans| Middlewares
-
-    %% CLI dependencies
     CLIServices -->|uses| Discovery
     CLIServices -->|uses| Generator
     CLITasks -->|uses| TaskRunner["tasks.core.runner"]
     CLIScripts -->|uses| ScriptRunner["scripts.core.script_runner"]
-
-    %% RPC internals
     Registry -->|creates| Models
     Proxy -->|queries| Registry
     Proxy -->|calls| Client
     Client -->|HTTP| RemoteMS(["Remote Microservice"])
-
-    %% Shared dependencies
     Manager -->|reads| Config
     Logger -->|reads| Config
     DB -->|reads| Config
     Acquire -->|holds| DB
     Acquire -->|holds| Config
-
-    %% Styling
     classDef entry fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px;
     classDef core fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px;
     classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px;

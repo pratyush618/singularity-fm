@@ -130,6 +130,10 @@ With this configuration:
 Every RPC call passes through this decision tree:
 
 ```mermaid
+---
+config:
+  layout: elk
+---
 flowchart TD
     A["rpc(caller).target.method(...)"] --> B{"Target registered?"}
     B -->|No| B2{"Redis on-demand discovery?"}

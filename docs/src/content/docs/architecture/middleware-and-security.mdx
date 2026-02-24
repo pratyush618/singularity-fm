@@ -12,20 +12,21 @@ Singularity's middleware and security layers sit between the incoming request an
 Every request passes through a stack of middleware before reaching the route handler. The following diagram shows the processing order:
 
 ```mermaid
-flowchart LR
+---
+config:
+  layout: elk
+---
+flowchart TB
     Request["Incoming\nRequest"] --> CORS["CORS\nMiddleware"]
-    CORS --> RateLimit["Rate Limiter\n(100 req/60s)"]
-    RateLimit --> ExHandler["Exception\nHandler"]
-    ExHandler --> Auth{"Protected\nroute?"}
-    Auth -->|"Yes"| JWT["JWTBearer\ncheck"]
-    Auth -->|"No"| Handler["Route\nHandler"]
-    JWT -->|"Valid token"| Handler
-    JWT -->|"Invalid token"| Reject["401\nUnauthorized"]
+    CORS --> RateLimit["Rate Limiter\n(100 req/60s)"] & Client["Client"]
+    RateLimit --> ExHandler["Exception\nHandler"] & CORS
+    ExHandler --> Auth{"Protected\nroute?"} & RateLimit
+    Auth -- Yes --> JWT["JWTBearer\ncheck"]
+    Auth -- No --> Handler["Route\nHandler"]
+    JWT -- Valid token --> Handler
+    JWT -- Invalid token --> Reject["401\nUnauthorized"]
     Handler --> Response["Response"]
     Response --> ExHandler
-    ExHandler --> RateLimit
-    RateLimit --> CORS
-    CORS --> Client["Client"]
 ```
 
 <Aside>

@@ -12,20 +12,22 @@ Singularity uses **async SQLAlchemy** with **PostgreSQL** as its primary databas
 The following diagram shows how requests flow from the application through the connection pool to PostgreSQL, and how Alembic operates on the database independently:
 
 ```mermaid
-flowchart LR
+---
+config:
+  layout: elk
+---
+flowchart TB
     App["FastAPI App"] --> AsyncPool["Async Connection Pool\n(AsyncAdaptedQueuePool)"]
     AsyncPool --> PG[("PostgreSQL")]
-    AsyncPool -->|"async with session()"| AsyncSession["AsyncSession"]
+    AsyncPool -- async with session() --> AsyncSession["AsyncSession"]
     AsyncSession --> Service["Service Layer"]
-    Service -->|"ORM queries"| AsyncSession
-
+    Service -- ORM queries --> AsyncSession
     CeleryWorker["Celery Worker"] --> SyncPool["Sync Connection Pool\n(QueuePool)"]
     SyncPool --> PG
-    SyncPool -->|"Session()"| SyncSession["sync Session"]
+    SyncPool -- Session() --> SyncSession["sync Session"]
     SyncSession --> TaskFn["Task Function"]
-    TaskFn -->|"ORM queries"| SyncSession
-
-    Alembic["Alembic CLI"] -->|"migrations"| PG
+    TaskFn -- ORM queries --> SyncSession
+    Alembic["Alembic CLI"] -- migrations --> PG
 ```
 
 <Aside>

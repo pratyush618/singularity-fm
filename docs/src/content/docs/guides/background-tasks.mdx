@@ -42,11 +42,12 @@ sequenceDiagram
 When a task finishes, every channel listed in the task's `notify` parameter receives the result. Channels run independently -- one failure does not block the others.
 
 ```mermaid
-flowchart LR
-    Result["Task Result"] --> Log["Log Channel"]
-    Result --> CB["Callback Channel"]
-    Result --> WS["WebSocket Channel"]
-    Result --> WH["Webhook Channel"]
+---
+config:
+  layout: dagre
+---
+flowchart TB
+    Result["Task Result"] --> Log["Log Channel"] & CB["Callback Channel"] & WS["WebSocket Channel"] & WH["Webhook Channel"]
     Log --> Console["Loguru structured log"]
     CB --> Fn["@task.on_complete handler"]
     WS --> RedisPubSub["Redis Pub/Sub"]

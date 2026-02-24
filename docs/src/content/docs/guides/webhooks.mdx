@@ -14,21 +14,25 @@ A webhook service is a standard Singularity service that extends `BaseWebhook` i
 ### Processing Pipeline
 
 ```mermaid
-flowchart TD
+---
+config:
+  layout: elk
+---
+flowchart TB
     A["Incoming POST /api/v1/stripe"] --> B["Extract raw body + headers"]
     B --> C{"verify(headers, raw_body)"}
-    C -->|Returns False| D["401 Unauthorized"]
-    C -->|Returns True| E["Parse JSON body"]
-    E -->|Invalid JSON| F["400 Bad Request"]
-    E -->|Valid JSON| G["get_event_type(headers, payload)"]
+    C -- Returns False --> D["401 Unauthorized"]
+    C -- Returns True --> E["Parse JSON body"]
+    E -- Invalid JSON --> F["400 Bad Request"]
+    E -- Valid JSON --> G["get_event_type(headers, payload)"]
     G --> H{"Event type in events map?"}
-    H -->|No| I["on_unhandled_event() -- 200 OK ignored"]
-    H -->|Yes| J{"Handler method exists?"}
-    J -->|No| K["500 Internal Error (misconfigured)"]
-    J -->|Yes| L["Call handler(payload, headers)"]
-    L -->|Returns dict| M["200 OK + JSON result"]
-    L -->|Returns JSONResponse| N["Custom response"]
-    L -->|Raises exception| O["500 Internal Error"]
+    H -- No --> I["on_unhandled_event() -- 200 OK ignored"]
+    H -- Yes --> J{"Handler method exists?"}
+    J -- No --> K["500 Internal Error (misconfigured)"]
+    J -- Yes --> L["Call handler(payload, headers)"]
+    L -- Returns dict --> M["200 OK + JSON result"]
+    L -- Returns JSONResponse --> N["Custom response"]
+    L -- Raises exception --> O["500 Internal Error"]
 ```
 
 <Steps>

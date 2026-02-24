@@ -91,19 +91,28 @@ from services.__base.hooks import HookContext
 ## Execution Flow
 
 ```mermaid
-flowchart TD
-    A["Request"] --> B["before 'all' hooks"]
-    B --> C["before 'method' hooks"]
+---
+config:
+  layout: elk
+---
+flowchart TB
+    A["Request"] --> B@{ label: "before 'all' hooks" }
+    B --> C@{ label: "before 'method' hooks" }
     C --> D{"ctx.result set?"}
-    D -->|Yes| G["after 'all' hooks"]
-    D -->|No| E["service.method()"]
-    E -->|Success| G
-    E -->|Exception| F["error hooks"]
+    D -- Yes --> G@{ label: "after 'all' hooks" }
+    D -- No --> E["service.method()"]
+    E -- Success --> G
+    E -- Exception --> F["error hooks"]
     F --> H{"ctx.result set?"}
-    H -->|Yes| I["Return ctx.result"]
-    H -->|No| J["Re-raise exception"]
-    G --> K["after 'method' hooks"]
+    H -- Yes --> I["Return ctx.result"]
+    H -- No --> J["Re-raise exception"]
+    G --> K@{ label: "after 'method' hooks" }
     K --> I
+
+    B@{ shape: rect}
+    C@{ shape: rect}
+    G@{ shape: rect}
+    K@{ shape: rect}
 ```
 
 Key behaviors:

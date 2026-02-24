@@ -12,27 +12,31 @@ Services are the core building blocks of a Singularity application. Each service
 When the application starts, the `Manager` recursively scans `src/services/` for `service.py` files. Every directory that contains a `service.py` is treated as a service. Directories starting with `__` (like `__base` and `__pycache__`) and entries listed in the `.services_disabled` file are skipped.
 
 ```mermaid
-flowchart TD
+---
+config:
+  layout: elk
+---
+flowchart TB
     A["Manager.register_services()"] --> B["Load .services_disabled"]
     B --> C["Scan src/services/ recursively"]
     C --> D{"Item starts with __ or .?"}
-    D -->|Yes| E["Skip"]
-    D -->|No| F{"Is directory?"}
-    F -->|Yes| G{"Path in disabled list?"}
-    G -->|Yes| H["Skip (log: disabled)"]
-    G -->|No| I["Recurse into directory"]
-    F -->|No| J{"Is service.py?"}
-    J -->|No| E
-    J -->|Yes| K["Import module"]
+    D -- Yes --> E["Skip"]
+    D -- No --> F{"Is directory?"}
+    F -- Yes --> G{"Path in disabled list?"}
+    G -- Yes --> H["Skip (log: disabled)"]
+    G -- No --> I["Recurse into directory"]
+    F -- No --> J{"Is service.py?"}
+    J -- No --> E
+    J -- Yes --> K["Import module"]
     K --> L["Find class ending in *Service"]
     L --> M{"__init__ accepts acquire?"}
-    M -->|Yes| N["Instantiate with Acquire"]
-    M -->|No| O["Instantiate without args"]
+    M -- Yes --> N["Instantiate with Acquire"]
+    M -- No --> O["Instantiate without args"]
     N --> P["Inject _service_name"]
     O --> P
     P --> Q{"rpc_exposed = True?"}
-    Q -->|Yes| R["Collect for RPC registration"]
-    Q -->|No| S["Register HTTP routes on APIRouter"]
+    Q -- Yes --> R["Collect for RPC registration"]
+    Q -- No --> S["Register HTTP routes on APIRouter"]
     R --> S
     S --> T["Include router in FastAPI app"]
 ```
