@@ -985,6 +985,25 @@ def stubs(output: str | None):
     sys.exit(1)
 
 
+# ── Dashboard Command ──────────────────────────────────────────────
+
+
+@cli.command()
+def dashboard():
+  """Open the live service dashboard (requires textual)."""
+  try:
+    from cli.dashboard.app import SingularityDashboard
+  except ImportError:
+    format_error(
+      "Missing Dependency",
+      "The dashboard requires the 'textual' package.",
+      hint="Install with:\n  uv add 'singularity[dashboard]'\n  uv pip install textual",
+    )
+    return
+  app = SingularityDashboard()
+  app.run()
+
+
 def main():
   cli()
 
