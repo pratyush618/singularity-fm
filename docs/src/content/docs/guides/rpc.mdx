@@ -4,6 +4,7 @@ description: Understand Singularity's RPC system for local in-process calls and 
 ---
 
 import { Card, CardGrid, Tabs, TabItem, Steps, Aside } from '@astrojs/starlight/components';
+import ExceptionHierarchy from '../../../components/ExceptionHierarchy.astro';
 
 Singularity provides a built-in RPC (Remote Procedure Call) system that lets services call each other's methods without tight coupling. Calls within the same process are dispatched directly in-memory. Calls to services running on separate deployments are routed transparently over HTTP, discovered via Redis.
 
@@ -419,13 +420,18 @@ The `RemoteServiceDescriptor` is a Python descriptor that, when accessed on an i
 
 The RPC module defines a hierarchy of exceptions that cover every failure mode:
 
-| Exception | When it is raised |
-|-----------|-------------------|
-| `RPCError` | Base class for all RPC errors. |
-| `RPCServiceNotFound` | Target service is not in the local registry, not in the remote cache, and not discoverable from Redis. |
-| `RPCMethodNotFound` | Target service exists but does not expose the requested method. |
-| `RPCAccessDenied` | The caller is in the target service's blacklist. |
-| `RPCServiceUnavailable` | Remote service was found but the HTTP connection failed (host unreachable, timeout, etc.). |
+<ExceptionHierarchy
+  root={{
+    name: "RPCError",
+    description: "Base class for all RPC errors.",
+    children: [
+      { name: "RPCServiceNotFound", description: "Target service is not in the local registry, not in the remote cache, and not discoverable from Redis." },
+      { name: "RPCMethodNotFound", description: "Target service exists but does not expose the requested method." },
+      { name: "RPCAccessDenied", description: "The caller is in the target service's blacklist." },
+      { name: "RPCServiceUnavailable", description: "Remote service was found but the HTTP connection failed (host unreachable, timeout, etc.)." },
+    ]
+  }}
+/>
 
 ```python
 from microservices.__base.rpc import (

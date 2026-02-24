@@ -1,0 +1,91 @@
+---
+interface Variant {
+  label: string;
+  description: string;
+  code: string;
+  highlights?: number[];
+}
+
+interface Props {
+  variants: Variant[];
+}
+
+const { variants } = Astro.props;
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function renderCodeBlock(code: string, highlights: number[]): string {
+  const highlightSet = new Set(highlights);
+  const lines = code.split("\n");
+  return lines
+    .map((line, idx) => {
+      const lineNum = idx + 1;
+      const cls = highlightSet.has(lineNum)
+        ? "code-variants__line code-variants__line--highlighted"
+        : "code-variants__line";
+      return `<span class="${cls}"><span class="code-variants__line-number">${lineNum}</span><span class="code-variants__line-content">${escapeHtml(line)}</span>\n</span>`;
+    })
+    .join("");
+}
+---
+
+<div class="code-variants">
+  <div class="code-variants__tabs" role="tablist">
+    {variants.map((variant, i) => (
+      <button
+        class:list={["code-variants__tab", { "code-variants__tab--active": i === 0 }]}
+        role="tab"
+        aria-selected={i === 0 ? "true" : "false"}
+        data-variant-index={i}
+      >
+        {variant.label}
+      </button>
+    ))}
+  </div>
+  {variants.map((variant, i) => (
+    <div
+      class:list={["code-variants__panel", { "code-variants__panel--active": i === 0 }]}
+      role="tabpanel"
+      data-variant-panel={i}
+    >
+      {variant.description && (
+        <p class="code-variants__description">{variant.description}</p>
+      )}
+      <div class="code-variants__code">
+        <pre><code set:html={renderCodeBlock(variant.code, variant.highlights || [])} /></pre>
+      </div>
+    </div>
+  ))}
+</div>
+
+<script>
+  document.querySelectorAll('.code-variants').forEach((container) => {
+    const tabs = container.querySelectorAll('.code-variants__tab');
+    const panels = container.querySelectorAll('.code-variants__panel');
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const index = tab.getAttribute('data-variant-index');
+
+        tabs.forEach((t) => {
+          t.classList.remove('code-variants__tab--active');
+          t.setAttribute('aria-selected', 'false');
+        });
+        tab.classList.add('code-variants__tab--active');
+        tab.setAttribute('aria-selected', 'true');
+
+        panels.forEach((p) => {
+          p.classList.remove('code-variants__panel--active');
+        });
+        const target = container.querySelector(`[data-variant-panel="${index}"]`);
+        if (target) target.classList.add('code-variants__panel--active');
+      });
+    });
+  });
+</script>

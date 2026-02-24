@@ -4,6 +4,7 @@ description: Walkthrough of the Pydantic Settings class, environment modes, all 
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
+import ConfigMatrix from '../../../components/ConfigMatrix.astro';
 
 ## Overview
 
@@ -59,42 +60,22 @@ settings = Settings()
 
 The `environment` field controls the application's behavior across three modes. Set it via the `ENVIRONMENT` environment variable in your `.env` file.
 
-<Tabs>
-  <TabItem label="dev">
-    **Development mode** -- the default. Optimized for local development with maximum visibility.
+<ConfigMatrix
+  columns={["dev", "beta", "prod"]}
+  rows={[
+    { label: "Logging level", values: ["DEBUG", "DEBUG", "INFO"] },
+    { label: "Log outputs", values: ["stderr + file", "stderr", "stderr"] },
+    { label: "File logging", values: ["10 MB rotation", "No", "No"] },
+    { label: "Hot reload", values: ["Available (--dev)", "No", "No"] },
+    { label: "Intended for", values: ["Local development", "Staging / QA", "Production"] },
+  ]}
+/>
 
-    - Logging level: `DEBUG`
-    - Log outputs: stderr + rotating file (`logs/app.log`, 10 MB rotation)
-    - Uvicorn hot reload: enabled (when using `--dev` flag)
-    - Intended for: local development, debugging, experimentation
+Set the mode via the `ENVIRONMENT` environment variable in your `.env` file:
 
-    ```bash
-    ENVIRONMENT=dev
-    ```
-  </TabItem>
-  <TabItem label="beta">
-    **Beta / staging mode** -- for pre-production testing environments.
-
-    - Logging level: `DEBUG`
-    - Log outputs: stderr only (no file logging)
-    - Intended for: staging servers, QA environments, integration testing
-
-    ```bash
-    ENVIRONMENT=beta
-    ```
-  </TabItem>
-  <TabItem label="prod">
-    **Production mode** -- for live deployments. Minimal logging, maximum performance.
-
-    - Logging level: `INFO`
-    - Log outputs: stderr only (no file logging)
-    - Intended for: production servers, customer-facing environments
-
-    ```bash
-    ENVIRONMENT=prod
-    ```
-  </TabItem>
-</Tabs>
+```bash
+ENVIRONMENT=dev   # or beta, prod
+```
 
 ---
 
@@ -165,11 +146,14 @@ log = logger
 
 The summary of logging behavior per environment:
 
-| Environment | Level | stderr | File (`logs/app.log`) |
-|---|---|---|---|
-| `dev` | `DEBUG` | Yes | Yes (10 MB rotation) |
-| `beta` | `DEBUG` | Yes | No |
-| `prod` | `INFO` | Yes | No |
+<ConfigMatrix
+  columns={["dev", "beta", "prod"]}
+  rows={[
+    { label: "Level", values: ["DEBUG", "DEBUG", "INFO"] },
+    { label: "stderr", values: ["Yes", "Yes", "Yes"] },
+    { label: "File (logs/app.log)", values: ["Yes (10 MB rotation)", "No", "No"] },
+  ]}
+/>
 
 To use the logger anywhere in the application:
 

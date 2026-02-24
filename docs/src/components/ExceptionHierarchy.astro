@@ -1,0 +1,35 @@
+---
+interface ExceptionNode {
+  name: string;
+  description: string;
+  children?: ExceptionNode[];
+}
+
+interface Props {
+  root: ExceptionNode;
+}
+
+const { root } = Astro.props;
+---
+
+<div class="exc-tree">
+  <div class="exc-tree__root">
+    <div class="exc-tree__node exc-tree__node--root">
+      <code class="exc-tree__name">{root.name}</code>
+      <span class="exc-tree__desc">{root.description}</span>
+    </div>
+    {root.children && root.children.length > 0 && (
+      <div class="exc-tree__children">
+        {root.children.map((child) => (
+          <div class="exc-tree__branch">
+            <div class="exc-tree__connector" />
+            <div class="exc-tree__node exc-tree__node--child">
+              <code class="exc-tree__name">{child.name}</code>
+              <span class="exc-tree__desc">{child.description}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+</div>

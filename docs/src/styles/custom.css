@@ -65,23 +65,20 @@
 
 table {
   border-collapse: collapse;
-  width: max-content;
-  min-width: 100%;
+  width: 100%;
 }
 
 table th,
 table td {
   padding: 0.5rem 0.75rem;
   vertical-align: top;
+  word-break: break-word;
 }
 
 table th {
   white-space: nowrap;
 }
 
-table td code {
-  white-space: nowrap;
-}
 
 :root[data-theme='dark'] table th {
   background: #1a1d25;

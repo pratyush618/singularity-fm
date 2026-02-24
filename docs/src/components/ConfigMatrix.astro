@@ -1,0 +1,44 @@
+---
+interface Row {
+  label: string;
+  values: string[];
+}
+
+interface Props {
+  columns: string[];
+  rows: Row[];
+}
+
+const { columns, rows } = Astro.props;
+---
+
+<div class="config-matrix">
+  <table>
+    <thead>
+      <tr>
+        <th class="config-matrix__label-col"></th>
+        {columns.map((col) => (
+          <th class="config-matrix__env-col">{col}</th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => {
+        const allSame = row.values.every((v) => v === row.values[0]);
+        return (
+          <tr>
+            <td class="config-matrix__label">{row.label}</td>
+            {row.values.map((val) => {
+              const isDifferent = !allSame && val !== row.values[0];
+              return (
+                <td class:list={["config-matrix__value", { "config-matrix__value--different": isDifferent }]}>
+                  {val}
+                </td>
+              );
+            })}
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+</div>

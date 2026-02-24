@@ -4,6 +4,7 @@ description: Learn how to create, register, and manage services in Singularity â
 ---
 
 import { Card, CardGrid, Tabs, TabItem, Steps, Aside } from '@astrojs/starlight/components';
+import CodeVariants from '../../../components/CodeVariants.astro';
 
 Services are the core building blocks of a Singularity application. Each service is a self-contained module that encapsulates business logic, exposes HTTP endpoints, and optionally participates in the RPC mesh. Singularity automatically discovers, registers, and wires services at startup with zero manual configuration.
 
@@ -106,102 +107,99 @@ Create the directory and file by hand:
 
 Templates define the starting shape of a service. Each template pre-configures which HTTP methods are scaffolded and whether `Acquire` (the dependency injection container) is injected.
 
-<Tabs>
-  <TabItem label="crud">
-    The **crud** template (default) generates all four HTTP methods with full `Acquire` injection. Best for data-driven services.
+<CodeVariants
+  variants={[
+    {
+      label: "crud",
+      description: "Full CRUD with Acquire injection. Best for data-driven services.",
+      code: `"""User management and profiles"""
 
-    ```python
-    """User management and profiles"""
-
-    from services.__base.acquire import Acquire
-
-
-    class UsersService:
-      """User management and profiles"""
-
-      def __init__(self, acquire: Acquire):
-        self.acquire = acquire
-
-      async def get(self):
-        """Get resource."""
-        return {"status": "ok"}
-
-      async def post(self, data: dict):
-        """Create resource."""
-        return {"status": "created", "data": data}
-
-      async def put(self, data: dict):
-        """Update resource."""
-        return {"status": "updated", "data": data}
-
-      async def delete(self):
-        """Delete resource."""
-        return {"status": "deleted"}
-    ```
-  </TabItem>
-  <TabItem label="minimal">
-    The **minimal** template generates only a `GET` method with no dependency injection. Ideal for health checks, status endpoints, and simple read-only views.
-
-    ```python
-    """Health check endpoint"""
+from services.__base.acquire import Acquire
 
 
-    class HealthService:
-      """Health check endpoint"""
+class UsersService:
+  """User management and profiles"""
 
-      async def get(self):
-        """Get resource."""
-        return {"status": "ok"}
-    ```
-  </TabItem>
-  <TabItem label="empty">
-    The **empty** template generates a bare class with no methods. Use this when you need full control over the service shape.
+  def __init__(self, acquire: Acquire):
+    self.acquire = acquire
 
-    ```python
-    """Custom service"""
+  async def get(self):
+    """Get resource."""
+    return {"status": "ok"}
 
+  async def post(self, data: dict):
+    """Create resource."""
+    return {"status": "created", "data": data}
 
-    class CustomService:
-      """Custom service"""
+  async def put(self, data: dict):
+    """Update resource."""
+    return {"status": "updated", "data": data}
 
-      pass
-    ```
-  </TabItem>
-  <TabItem label="webhook">
-    The **webhook** template generates a `BaseWebhook` subclass with signature verification, event routing, and a sample event handler. See the [Webhooks guide](/guides/webhooks) for details.
-
-    ```python
-    """Stripe webhook receiver"""
-
-    from services.__base.webhook import BaseWebhook
-    from services.__base.acquire import Acquire
+  async def delete(self):
+    """Delete resource."""
+    return {"status": "deleted"}`,
+      highlights: [3, 10, 11, 17, 18, 21, 22, 25, 26]
+    },
+    {
+      label: "minimal",
+      description: "Read-only, no dependency injection. Ideal for health checks and status endpoints.",
+      code: `"""Health check endpoint"""
 
 
-    class StripeService(BaseWebhook):
-      """Stripe webhook receiver"""
+class HealthService:
+  """Health check endpoint"""
 
-      events = {
-          "example.event": "handle_example_event",
-          # TODO: Add your event mappings
-      }
+  async def get(self):
+    """Get resource."""
+    return {"status": "ok"}`,
+      highlights: [7, 8, 9]
+    },
+    {
+      label: "empty",
+      description: "Bare class with no methods. Use when you need full control.",
+      code: `"""Custom service"""
 
-      def __init__(self, acquire: Acquire):
-        super().__init__(acquire)
 
-      def verify(self, headers: dict, raw_body: bytes) -> bool:
-        """Verify webhook signature. Return False to reject."""
-        return True
+class CustomService:
+  """Custom service"""
 
-      def get_event_type(self, headers: dict, payload: dict) -> str:
-        """Extract event type from the webhook payload or headers."""
-        return payload.get("type", "unknown")
+  pass`,
+      highlights: [7]
+    },
+    {
+      label: "webhook",
+      description: "BaseWebhook subclass with signature verification and event routing.",
+      code: `"""Stripe webhook receiver"""
 
-      async def handle_example_event(self, payload: dict, headers: dict):
-        """Handle the example.event webhook event."""
-        return {"status": "processed"}
-    ```
-  </TabItem>
-</Tabs>
+from services.__base.webhook import BaseWebhook
+from services.__base.acquire import Acquire
+
+
+class StripeService(BaseWebhook):
+  """Stripe webhook receiver"""
+
+  events = {
+      "example.event": "handle_example_event",
+  }
+
+  def __init__(self, acquire: Acquire):
+    super().__init__(acquire)
+
+  def verify(self, headers: dict, raw_body: bytes) -> bool:
+    """Verify webhook signature. Return False to reject."""
+    return True
+
+  def get_event_type(self, headers: dict, payload: dict) -> str:
+    """Extract event type from the webhook payload or headers."""
+    return payload.get("type", "unknown")
+
+  async def handle_example_event(self, payload: dict, headers: dict):
+    """Handle the example.event webhook event."""
+    return {"status": "processed"}`,
+      highlights: [3, 4, 7, 10, 11, 12, 14, 15, 17, 18, 19, 21, 22, 23, 25, 26, 27]
+    },
+  ]}
+/>
 
 ## Mixins
 
