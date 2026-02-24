@@ -185,8 +185,12 @@ class Manager:
 
         if router:
           self.app.include_router(router)
-    except ModuleNotFoundError:
-      pass
+    except ModuleNotFoundError as e:
+      logger.warning(
+        f"Service import failed: {module_path} — {e}",
+        module=module_path,
+        path_segments=path_segments,
+      )
 
   def register_middlewares(self) -> None:
     """
@@ -250,7 +254,12 @@ class Manager:
           await svc.setup()
           logger.info(f"Lifecycle: {type(svc).__name__}.setup() completed")
         except Exception as e:
-          logger.error(f"Lifecycle: {type(svc).__name__}.setup() failed: {e}")
+          logger.error(
+            f"Lifecycle: {type(svc).__name__}.setup() failed: {e}",
+            service=type(svc).__name__,
+            phase="setup",
+            hint="Check the setup() method for missing dependencies or async issues.",
+          )
 
     registry = get_registry()
     try:
@@ -279,7 +288,12 @@ class Manager:
           await svc.teardown()
           logger.info(f"Lifecycle: {type(svc).__name__}.teardown() completed")
         except Exception as e:
-          logger.error(f"Lifecycle: {type(svc).__name__}.teardown() failed: {e}")
+          logger.error(
+            f"Lifecycle: {type(svc).__name__}.teardown() failed: {e}",
+            service=type(svc).__name__,
+            phase="teardown",
+            hint="Check the teardown() method for cleanup issues.",
+          )
 
     if self._heartbeat_task:
       self._heartbeat_task.cancel()

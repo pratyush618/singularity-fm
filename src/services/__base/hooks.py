@@ -165,7 +165,11 @@ def _wrap_with_hooks(
 
     # ── Before hooks ──
     for hook in before_hooks:
-      await hook(ctx)
+      try:
+        await hook(ctx)
+      except Exception as exc:
+        _log_hook_error("before", hook, service_name, method_name, exc)
+        raise
       if ctx.result is not None:
         # Short-circuit: skip the service method, still run after hooks
         break
@@ -178,7 +182,11 @@ def _wrap_with_hooks(
         # ── Error hooks ──
         ctx.error = exc
         for hook in error_hooks:
-          await hook(ctx)
+          try:
+            await hook(ctx)
+          except Exception as hook_exc:
+            _log_hook_error("error", hook, service_name, method_name, hook_exc)
+            raise
           if ctx.result is not None:
             # Error swallowed — return the result
             return ctx.result
@@ -187,8 +195,35 @@ def _wrap_with_hooks(
 
     # ── After hooks ──
     for hook in after_hooks:
-      await hook(ctx)
+      try:
+        await hook(ctx)
+      except Exception as exc:
+        _log_hook_error("after", hook, service_name, method_name, exc)
+        raise
 
     return ctx.result
 
   return _hooked_endpoint
+
+
+def _log_hook_error(
+  phase: str,
+  hook: Callable,
+  service_name: str,
+  method_name: str,
+  exc: Exception,
+) -> None:
+  """Log a hook failure with diagnostic context."""
+  hook_name = getattr(hook, "__name__", repr(hook))
+  hook_module = getattr(hook, "__module__", "unknown")
+  hook_doc = (getattr(hook, "__doc__", "") or "").strip().split("\n")[0]
+
+  logger.error(
+    f"Hook failed: {phase} hook '{hook_name}' on {service_name}.{method_name} — {exc}",
+    hook=hook_name,
+    hook_module=hook_module,
+    hook_doc=hook_doc,
+    phase=phase,
+    service=service_name,
+    method=method_name,
+  )

@@ -12,6 +12,9 @@ import sys
 
 import click
 
+from common.errors import format_error
+from services.__base.discovery import ServiceDiscovery
+
 
 @click.group(invoke_without_command=True)
 @click.option("--list", "-l", "show_list", is_flag=True, help="List all services")
@@ -55,8 +58,6 @@ def _echo_methods(svc) -> None:
 @click.option("--all", "-a", "show_all", is_flag=True, help="Include disabled and core services")
 def list_services(detailed, as_json, show_all):
   """List all discovered services."""
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   services = discovery.discover_all(include_core=show_all)
 
@@ -124,18 +125,17 @@ def list_services(detailed, as_json, show_all):
 @click.argument("service_name")
 def info(service_name: str):
   """Show detailed information about a specific service."""
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   svc = discovery.get_service_info(service_name)
 
   if not svc:
-    click.echo(f"Service '{service_name}' not found.", err=True)
-    # Show available services
     all_services = discovery.discover_all()
-    if all_services:
-      names = [s.name for s in all_services]
-      click.echo(f"Available: {', '.join(names)}", err=True)
+    available = ", ".join(s.name for s in all_services) if all_services else "(none)"
+    format_error(
+      "Service Not Found",
+      f"Service '{service_name}' does not exist.",
+      hint=f"Available services: {available}\n\nRun: services list",
+    )
     return
 
   click.echo()
@@ -219,7 +219,11 @@ def create(service_name, description, template, methods, rpc, websocket, auth, d
     valid_methods = {"get", "post", "put", "delete", "patch"}
     for m in method_list:
       if m not in valid_methods:
-        click.echo(f"Invalid method '{m}'. Valid: {', '.join(sorted(valid_methods))}", err=True)
+        format_error(
+          "Invalid Method",
+          f"'{m}' is not a valid HTTP method.",
+          hint=f"Valid methods: {', '.join(sorted(valid_methods))}\n\nExample: services create myservice --methods get,post",
+        )
         return
 
   try:
@@ -265,11 +269,18 @@ def create(service_name, description, template, methods, rpc, websocket, auth, d
       click.echo("  2. Restart the server to register the service")
       click.echo(f"  3. Check: services info {service_name}")
 
-  except (ValueError, FileExistsError) as e:
-    click.echo(f"Error: {e}", err=True)
+  except FileExistsError as e:
+    format_error(
+      "Service Exists",
+      str(e),
+      hint=f"Use --overwrite to replace the existing service:\n  services create {service_name} --overwrite",
+    )
+    sys.exit(1)
+  except ValueError as e:
+    format_error("Invalid Service", str(e))
     sys.exit(1)
   except Exception as e:
-    click.echo(f"Unexpected error: {e}", err=True)
+    format_error("Unexpected Error", str(e))
     sys.exit(1)
 
 
@@ -296,16 +307,17 @@ def delete(service_name, soft, hard, force):
       services delete my_service --hard --force
   """
   if not soft and not hard:
-    click.echo("Error: specify --soft or --hard", err=True)
-    click.echo("  --soft  Disable service (keeps files)")
-    click.echo("  --hard  Delete service files permanently")
+    format_error(
+      "Missing Flag",
+      "Specify --soft or --hard.",
+      hint="--soft  Disable service (keeps files on disk)\n--hard  Permanently delete the service directory",
+    )
     sys.exit(1)
 
   if soft and hard:
-    click.echo("Error: cannot use both --soft and --hard", err=True)
+    format_error("Conflicting Flags", "Cannot use both --soft and --hard.")
     sys.exit(1)
 
-  from services.__base.discovery import ServiceDiscovery
   from services.__base.generator import ServiceGenerator
 
   discovery = ServiceDiscovery()
@@ -315,11 +327,19 @@ def delete(service_name, soft, hard, force):
 
   # Protect __base
   if service_name == "__base" or service_name.startswith("__"):
-    click.echo("Error: cannot delete reserved directories", err=True)
+    format_error(
+      "Protected Directory",
+      f"'{service_name}' is a reserved framework directory and cannot be deleted.",
+      hint="Directories starting with '__' contain framework internals.",
+    )
     sys.exit(1)
 
   if not discovery.service_exists(service_name):
-    click.echo(f"Error: service '{service_name}' not found", err=True)
+    format_error(
+      "Service Not Found",
+      f"Service '{service_name}' does not exist.",
+      hint="Run: services list  (to see available services)",
+    )
     sys.exit(1)
 
   if soft:
@@ -340,8 +360,6 @@ def delete(service_name, soft, hard, force):
     click.echo(f"This will permanently delete: {service_dir}")
 
     # List files that will be deleted
-    import os
-
     for root, dirs, files in os.walk(service_dir):
       for f in files:
         filepath = os.path.join(root, f)
@@ -358,7 +376,7 @@ def delete(service_name, soft, hard, force):
       discovery.enable_service(service_name)
     click.echo(f"Service '{service_name}' deleted permanently.")
   except FileNotFoundError as e:
-    click.echo(f"Error: {e}", err=True)
+    format_error("Delete Failed", str(e))
     sys.exit(1)
 
 
@@ -374,8 +392,6 @@ def enable(service_name):
   Example:
       services enable my_service
   """
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   service_name = service_name.strip().strip("/")
 
@@ -477,8 +493,6 @@ def graph(as_json, dot, show_all):
       services graph --dot
       services graph --dot | dot -Tpng -o deps.png
   """
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   data = discovery.build_dependency_graph(include_core=show_all)
 
@@ -594,8 +608,6 @@ def play(service_name: str):
       services play users
       services play v1/billing
   """
-  from services.__base.discovery import ServiceDiscovery
-
   # Add tests/ to path so we can import the testing harness
   project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
   tests_path = os.path.join(project_root, "tests")
@@ -608,17 +620,29 @@ def play(service_name: str):
   svc_info = discovery.get_service_info(service_name)
 
   if not svc_info:
-    click.echo(f"Error: service '{service_name}' not found.", err=True)
     all_services = discovery.discover_all()
-    if all_services:
-      click.echo(f"Available: {', '.join(s.name for s in all_services)}", err=True)
+    available = ", ".join(s.name for s in all_services) if all_services else "(none)"
+    format_error(
+      "Service Not Found",
+      f"Service '{service_name}' not found.",
+      hint=f"Available services: {available}\n\nRun: services list",
+    )
     return
 
   # Import the service module and find the class
   try:
     service_module = importlib.import_module(svc_info.module_path)
   except ModuleNotFoundError as e:
-    click.echo(f"Error: could not import module '{svc_info.module_path}': {e}", err=True)
+    format_error(
+      "Import Failed",
+      f"Could not import module '{svc_info.module_path}'.",
+      hint=(
+        f"Original error: {e}\n\n"
+        f"1. Check that {svc_info.module_path.replace('.', '/')}/__init__.py exists\n"
+        f"2. Check for syntax errors in the module\n"
+        f"3. Run: uv run python -c \"import {svc_info.module_path}\""
+      ),
+    )
     return
 
   service_class = None
@@ -628,7 +652,11 @@ def play(service_name: str):
       break
 
   if not service_class:
-    click.echo(f"Error: no class ending in 'Service' found in {svc_info.module_path}.", err=True)
+    format_error(
+      "No Service Class",
+      f"No class ending in 'Service' found in {svc_info.module_path}.",
+      hint="The module must export a class whose name ends with 'Service'.\nExample: class UsersService:",
+    )
     return
 
   # Auto-detect RPC descriptors and build mock dict
@@ -840,8 +868,6 @@ def stubs(output: str | None):
       services stubs
       services stubs --output ./rpc_stubs.py
   """
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   all_services = discovery.discover_all(include_core=True)
   rpc_services = [s for s in all_services if s.rpc_exposed]
@@ -951,7 +977,11 @@ def stubs(output: str | None):
     click.echo(f"Generated RPC stubs: {output}")
     click.echo(f"  {len(rpc_services)} service(s) stubbed")
   except OSError as e:
-    click.echo(f"Error: could not write stubs to '{output}': {e}", err=True)
+    format_error(
+      "Write Failed",
+      f"Could not write stubs to '{output}'.",
+      hint=f"Original error: {e}\n\nCheck file permissions and that the directory exists.",
+    )
     sys.exit(1)
 
 
