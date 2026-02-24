@@ -17,6 +17,8 @@ scripts  = "cli.scripts:main"
 
 Every command is built with [Click](https://click.palletsprojects.com/) and follows a consistent pattern: `<tool> <command> [arguments] [options]`. Running any tool without a subcommand prints its help text.
 
+All CLI errors are displayed as [Rich](https://rich.readthedocs.io/)-formatted panels with color-coded titles, contextual details, and actionable hints that explain what went wrong and how to fix it.
+
 ---
 
 <Tabs>
@@ -366,6 +368,59 @@ class UsersRPC:
 
 <Aside>
   Stubs are generated via introspection -- they reflect the actual method signatures of your services. Regenerate after adding or modifying RPC-exposed service methods.
+</Aside>
+
+---
+
+### `services dashboard`
+
+Open a live terminal dashboard (TUI) for browsing services, dependencies, hooks, and lifecycle info. Built with [Textual](https://textual.textualize.io/) and requires the optional `dashboard` extra.
+
+```bash
+# Install the dashboard extra
+uv sync --extra dashboard
+
+# Launch the dashboard
+services dashboard
+```
+
+**Layout:**
+
+```
+┌─────────────────────────────────────────────────────────┐
+│  Singularity Dashboard              [q] quit  [?] help  │
+├────────────────────────┬────────────────────────────────┤
+│  Services        (5)   │  Service Detail                │
+│  ─────────────────     │  ─────────────────────────     │
+│  ● users     [RPC]     │  Name: users                   │
+│  ● payments  [RPC]     │  Endpoint: /api/v1/users       │
+│  ● orders              │  Methods: GET POST PUT DELETE   │
+│  ○ analytics [disabled]│  RPC: Yes                      │
+│  ◆ stripe    [webhook] │  Hooks: before(all), after(all)│
+├────────────────────────┴────────────────────────────────┤
+│  Dependency Graph                                       │
+│  users ──▸ payments     orders ──▸ payments             │
+├─────────────────────────────────────────────────────────┤
+│  Logs                                                   │
+│  12:03:01 INFO  Discovered 5 service(s)                 │
+│  12:03:01 INFO  Dependency graph rendered               │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Keybindings:**
+
+| Key | Action |
+|-----|--------|
+| `↑` / `↓` | Navigate service list |
+| `Enter` | Select service (updates detail panel) |
+| `r` | Refresh service discovery |
+| `g` | Toggle dependency graph panel |
+| `l` | Toggle log panel |
+| `?` | Show keyboard shortcuts |
+| `q` | Quit |
+
+<Aside>
+  The dashboard is read-only -- it uses `ServiceDiscovery` introspection and does not require a running server. Service status indicators: ● active, ○ disabled, ◆ webhook.
 </Aside>
 
   </TabItem>
