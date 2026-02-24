@@ -11,6 +11,7 @@ from common.logger import log as logger
 from microservices.__base.rpc import get_registry
 from .acquire import Acquire
 from .discovery import DISABLED_FILE
+from .hooks import _wrap_with_hooks
 
 
 # TODO: clean the manager class
@@ -41,6 +42,7 @@ class Manager:
       raise FileNotFoundError(f"Middlewares directory not found: {self.mws_dir}")
     self.ws_routes: Dict[str, Type] = {}
     self._rpc_pending: list[tuple[str, Any, list[str]]] = []  # (name, instance, path_segments)
+    self._lifecycle_services: list[Any] = []  # services with setup()/teardown()
     self._heartbeat_task: Optional[asyncio.Task] = None
 
   def register_services(self) -> None:
@@ -158,13 +160,18 @@ class Manager:
           if not any(tag.get("name") == tag_name for tag in self.app.openapi_tags):
             self.app.openapi_tags.append({"name": tag_name, "description": tag_description})
 
-        # Register core methods (GET, POST, PUT, DELETE)
+        # Collect lifecycle services (setup/teardown)
+        if hasattr(service_instance, "setup") or hasattr(service_instance, "teardown"):
+          self._lifecycle_services.append(service_instance)
+
+        # Register core methods (GET, POST, PUT, DELETE) — wrapped with hooks
         for method in ["get", "post", "put", "delete"]:
           if hasattr(service_instance, method):
             endpoint = getattr(service_instance, method)
-            router.add_api_route(path="", endpoint=endpoint, methods=[method.upper()])
+            wrapped = _wrap_with_hooks(service_instance, method, endpoint)
+            router.add_api_route(path="", endpoint=wrapped, methods=[method.upper()])
 
-        # Register exposed methods specified in http_exposed
+        # Register exposed methods specified in http_exposed — wrapped with hooks
         if hasattr(service_instance, "http_exposed"):
           for route in service_instance.http_exposed:
             # register ws routes
@@ -173,12 +180,17 @@ class Manager:
             endpoint_name = f"{http_method}_{sub_path}"
             if hasattr(service_instance, endpoint_name):
               endpoint = getattr(service_instance, endpoint_name)
-              router.add_api_route(path=f"/{sub_path}", endpoint=endpoint, methods=[http_method.upper()])
+              wrapped = _wrap_with_hooks(service_instance, endpoint_name, endpoint)
+              router.add_api_route(path=f"/{sub_path}", endpoint=wrapped, methods=[http_method.upper()])
 
         if router:
           self.app.include_router(router)
-    except ModuleNotFoundError:
-      pass
+    except ModuleNotFoundError as e:
+      logger.warning(
+        f"Service import failed: {module_path} — {e}",
+        module=module_path,
+        path_segments=path_segments,
+      )
 
   def register_middlewares(self) -> None:
     """
@@ -232,8 +244,23 @@ class Manager:
         logger.warning(f"RPC heartbeat failed: {e}")
 
   async def startup(self) -> None:
-    """Run async startup tasks (RPC publish, discovery, heartbeat)."""
+    """Run async startup tasks (lifecycle setup, RPC publish, discovery, heartbeat)."""
     logger.info("Manager: Starting up...")
+
+    # Call setup() on services that define it
+    for svc in self._lifecycle_services:
+      if hasattr(svc, "setup"):
+        try:
+          await svc.setup()
+          logger.info(f"Lifecycle: {type(svc).__name__}.setup() completed")
+        except Exception as e:
+          logger.error(
+            f"Lifecycle: {type(svc).__name__}.setup() failed: {e}",
+            service=type(svc).__name__,
+            phase="setup",
+            hint="Check the setup() method for missing dependencies or async issues.",
+          )
+
     registry = get_registry()
     try:
       await registry.publish_to_redis(ttl=60)
@@ -251,8 +278,23 @@ class Manager:
       logger.error(f"Manager startup failed: {e}")
 
   async def shutdown(self) -> None:
-    """Run async shutdown tasks (RPC cleanup)."""
+    """Run async shutdown tasks (lifecycle teardown, RPC cleanup)."""
     logger.info("Manager: Shutting down...")
+
+    # Call teardown() on services that define it (reverse order)
+    for svc in reversed(self._lifecycle_services):
+      if hasattr(svc, "teardown"):
+        try:
+          await svc.teardown()
+          logger.info(f"Lifecycle: {type(svc).__name__}.teardown() completed")
+        except Exception as e:
+          logger.error(
+            f"Lifecycle: {type(svc).__name__}.teardown() failed: {e}",
+            service=type(svc).__name__,
+            phase="teardown",
+            hint="Check the teardown() method for cleanup issues.",
+          )
+
     if self._heartbeat_task:
       self._heartbeat_task.cancel()
       with suppress(asyncio.CancelledError):

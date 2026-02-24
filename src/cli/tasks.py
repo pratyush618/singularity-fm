@@ -22,7 +22,8 @@ if pool_type == "gevent":
     # We can't use click here yet as imports are restricted
     # print("Gevent monkey patching applied successfully")
   except ImportError:
-    print("Error: gevent is not installed. Install with: pip install gevent")
+    # Rich not yet importable here (pre-import phase), use plain print
+    print("Error: gevent is not installed. Install with: uv add gevent")
     sys.exit(1)
 
 import json
@@ -31,6 +32,8 @@ import subprocess
 from typing import Optional
 
 import click
+
+from common.errors import format_error
 from celery.result import AsyncResult
 
 
@@ -77,7 +80,7 @@ def list_tasks():
     click.echo("Use 'tasks info <task_name>' for parameter details.")
 
   except Exception as e:
-    click.echo(f"Error listing tasks: {e}", err=True)
+    format_error("List Failed", f"Could not list tasks: {e}")
 
 
 # --- Info Command ---
@@ -98,10 +101,13 @@ def info(task_name: str):
 
     wrapper = tasks.get(task_name)
     if not wrapper:
-      click.echo(f"Task '{task_name}' not found.", err=True)
       available = list(tasks.keys())
-      if available:
-        click.echo(f"   Available tasks: {', '.join(available)}", err=True)
+      hint = f"Available tasks: {', '.join(available)}" if available else "No tasks discovered."
+      format_error(
+        "Task Not Found",
+        f"Task '{task_name}' not found.",
+        hint=f"{hint}\n\nRun: tasks list",
+      )
       return
 
     # Header
@@ -139,7 +145,7 @@ def info(task_name: str):
     click.echo()
 
   except Exception as e:
-    click.echo(f"Error getting task info: {e}", err=True)
+    format_error("Info Failed", f"Could not get task info: {e}")
 
 
 # --- Create Command ---
@@ -162,7 +168,7 @@ def create(task_name: str, description: str, overwrite: bool):
     click.echo(f"Run it with: tasks run {task_name}")
 
   except Exception as e:
-    click.echo(f"Error creating task: {e}", err=True)
+    format_error("Create Failed", str(e))
 
 
 # --- Run Command ---
@@ -195,11 +201,15 @@ def run(task_name: str, args, kwargs: Optional[str], countdown: Optional[int]):
 
           parsed = ast.literal_eval(kwargs)
         except (ValueError, SyntaxError):
-          click.echo(f"Invalid JSON/Dict for --kwargs. Received: {kwargs!r}", err=True)
+          format_error(
+            "Invalid Arguments",
+            f"Could not parse --kwargs as JSON or Python dict.",
+            hint=f"Received: {kwargs!r}\n\nExpected format: '{\"key\": \"value\"}'",
+          )
           return
 
       if not isinstance(parsed, dict):
-        click.echo("kwargs must be a dictionary", err=True)
+        format_error("Invalid Arguments", "kwargs must be a dictionary, not a list or scalar.")
         return
       kw = parsed
 
@@ -211,9 +221,9 @@ def run(task_name: str, args, kwargs: Optional[str], countdown: Optional[int]):
     click.echo(f"Check status: tasks result {result.id}")
 
   except ValueError as e:
-    click.echo(f"Error: {e}", err=True)
+    format_error("Task Error", str(e))
   except Exception as e:
-    click.echo(f"Unexpected error: {e}", err=True)
+    format_error("Unexpected Error", str(e))
 
 
 # --- Result Command ---
@@ -238,7 +248,7 @@ def result(task_id: str):
       click.echo("Task was revoked")
 
   except Exception as e:
-    click.echo(f"Error checking result: {e}", err=True)
+    format_error("Result Check Failed", str(e))
 
 
 # --- Worker Command ---
@@ -317,7 +327,17 @@ def worker(concurrency, loglevel, queues, hostname, max_tasks_per_child, prefetc
   except KeyboardInterrupt:
     click.echo("\nStopping Celery worker...")
   except Exception as e:
-    click.echo(f"Error starting worker: {e}", err=True)
+    format_error(
+      "Worker Failed",
+      f"Could not start Celery worker.",
+      hint=(
+        f"Original error: {e}\n\n"
+        "Common causes:\n"
+        "1. Redis/broker is not running\n"
+        "2. Port conflict with another worker\n"
+        "3. Missing task modules"
+      ),
+    )
     sys.exit(1)
   finally:
     if beat_process:

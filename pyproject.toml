@@ -15,8 +15,12 @@ dependencies = [
     "psycopg2-binary>=2.9.11",
     "pyjwt[crypto]>=2.11.0",
     "requests>=2.32.5",
+    "rich>=13.0",
     "sqlalchemy[asyncio]>=2.0.46",
 ]
+
+[project.optional-dependencies]
+dashboard = ["textual>=1.0"]
 
 [project.scripts]
 scripts = "cli.scripts:main"
@@ -36,6 +40,8 @@ dev = [
     "types-pyyaml>=6.0.12.20250915",
     "types-requests>=2.32.4.20260107",
     "types-ujson>=5.10.0.20250822",
+    "pytest>=8.0",
+    "pytest-asyncio>=1.0",
 ]
 
 [build-system]
@@ -63,4 +69,10 @@ packages = [
     "src/utils",
 ]
 
-
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+filterwarnings = [
+  "ignore::pytest.PytestCollectionWarning",
+]

@@ -48,7 +48,7 @@ class ServiceTestClient:
     self.acquire = acquire or TestAcquire(settings=settings)
 
     # 2. Instantiate service (same as Manager: check __init__ signature)
-    init_params = inspect.signature(service_class.__init__).parameters
+    init_params = inspect.signature(service_class).parameters
     if "acquire" in init_params:
       self.instance = service_class(acquire=self.acquire)
     else:
@@ -69,9 +69,9 @@ class ServiceTestClient:
     self.ms_mocks: dict[str, MockMicroservice] = {}
     if microservices:
       for attr_name, responses in microservices.items():
-        mock = MockMicroservice(responses)
-        self.ms_mocks[attr_name] = mock
-        setattr(self.instance, attr_name, mock)
+        ms_mock = MockMicroservice(responses)
+        self.ms_mocks[attr_name] = ms_mock
+        setattr(self.instance, attr_name, ms_mock)
 
   # ── Call helpers ──
 

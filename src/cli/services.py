@@ -4,10 +4,16 @@ CLI for managing Singularity services.
 List, create, delete, enable, and inspect services.
 """
 
+import importlib
+import inspect
 import json
+import os
 import sys
 
 import click
+
+from common.errors import format_error
+from services.__base.discovery import ServiceDiscovery
 
 
 @click.group(invoke_without_command=True)
@@ -52,8 +58,6 @@ def _echo_methods(svc) -> None:
 @click.option("--all", "-a", "show_all", is_flag=True, help="Include disabled and core services")
 def list_services(detailed, as_json, show_all):
   """List all discovered services."""
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   services = discovery.discover_all(include_core=show_all)
 
@@ -121,18 +125,17 @@ def list_services(detailed, as_json, show_all):
 @click.argument("service_name")
 def info(service_name: str):
   """Show detailed information about a specific service."""
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   svc = discovery.get_service_info(service_name)
 
   if not svc:
-    click.echo(f"Service '{service_name}' not found.", err=True)
-    # Show available services
     all_services = discovery.discover_all()
-    if all_services:
-      names = [s.name for s in all_services]
-      click.echo(f"Available: {', '.join(names)}", err=True)
+    available = ", ".join(s.name for s in all_services) if all_services else "(none)"
+    format_error(
+      "Service Not Found",
+      f"Service '{service_name}' does not exist.",
+      hint=f"Available services: {available}\n\nRun: services list",
+    )
     return
 
   click.echo()
@@ -216,7 +219,11 @@ def create(service_name, description, template, methods, rpc, websocket, auth, d
     valid_methods = {"get", "post", "put", "delete", "patch"}
     for m in method_list:
       if m not in valid_methods:
-        click.echo(f"Invalid method '{m}'. Valid: {', '.join(sorted(valid_methods))}", err=True)
+        format_error(
+          "Invalid Method",
+          f"'{m}' is not a valid HTTP method.",
+          hint=f"Valid methods: {', '.join(sorted(valid_methods))}\n\nExample: services create myservice --methods get,post",
+        )
         return
 
   try:
@@ -262,11 +269,18 @@ def create(service_name, description, template, methods, rpc, websocket, auth, d
       click.echo("  2. Restart the server to register the service")
       click.echo(f"  3. Check: services info {service_name}")
 
-  except (ValueError, FileExistsError) as e:
-    click.echo(f"Error: {e}", err=True)
+  except FileExistsError as e:
+    format_error(
+      "Service Exists",
+      str(e),
+      hint=f"Use --overwrite to replace the existing service:\n  services create {service_name} --overwrite",
+    )
+    sys.exit(1)
+  except ValueError as e:
+    format_error("Invalid Service", str(e))
     sys.exit(1)
   except Exception as e:
-    click.echo(f"Unexpected error: {e}", err=True)
+    format_error("Unexpected Error", str(e))
     sys.exit(1)
 
 
@@ -293,16 +307,17 @@ def delete(service_name, soft, hard, force):
       services delete my_service --hard --force
   """
   if not soft and not hard:
-    click.echo("Error: specify --soft or --hard", err=True)
-    click.echo("  --soft  Disable service (keeps files)")
-    click.echo("  --hard  Delete service files permanently")
+    format_error(
+      "Missing Flag",
+      "Specify --soft or --hard.",
+      hint="--soft  Disable service (keeps files on disk)\n--hard  Permanently delete the service directory",
+    )
     sys.exit(1)
 
   if soft and hard:
-    click.echo("Error: cannot use both --soft and --hard", err=True)
+    format_error("Conflicting Flags", "Cannot use both --soft and --hard.")
     sys.exit(1)
 
-  from services.__base.discovery import ServiceDiscovery
   from services.__base.generator import ServiceGenerator
 
   discovery = ServiceDiscovery()
@@ -312,11 +327,19 @@ def delete(service_name, soft, hard, force):
 
   # Protect __base
   if service_name == "__base" or service_name.startswith("__"):
-    click.echo("Error: cannot delete reserved directories", err=True)
+    format_error(
+      "Protected Directory",
+      f"'{service_name}' is a reserved framework directory and cannot be deleted.",
+      hint="Directories starting with '__' contain framework internals.",
+    )
     sys.exit(1)
 
   if not discovery.service_exists(service_name):
-    click.echo(f"Error: service '{service_name}' not found", err=True)
+    format_error(
+      "Service Not Found",
+      f"Service '{service_name}' does not exist.",
+      hint="Run: services list  (to see available services)",
+    )
     sys.exit(1)
 
   if soft:
@@ -337,8 +360,6 @@ def delete(service_name, soft, hard, force):
     click.echo(f"This will permanently delete: {service_dir}")
 
     # List files that will be deleted
-    import os
-
     for root, dirs, files in os.walk(service_dir):
       for f in files:
         filepath = os.path.join(root, f)
@@ -355,7 +376,7 @@ def delete(service_name, soft, hard, force):
       discovery.enable_service(service_name)
     click.echo(f"Service '{service_name}' deleted permanently.")
   except FileNotFoundError as e:
-    click.echo(f"Error: {e}", err=True)
+    format_error("Delete Failed", str(e))
     sys.exit(1)
 
 
@@ -371,8 +392,6 @@ def enable(service_name):
   Example:
       services enable my_service
   """
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   service_name = service_name.strip().strip("/")
 
@@ -474,8 +493,6 @@ def graph(as_json, dot, show_all):
       services graph --dot
       services graph --dot | dot -Tpng -o deps.png
   """
-  from services.__base.discovery import ServiceDiscovery
-
   discovery = ServiceDiscovery()
   data = discovery.build_dependency_graph(include_core=show_all)
 
@@ -573,6 +590,418 @@ def _render_dot(nodes, edges, remote_edges, blocked):
 
   lines.append("}")
   click.echo("\n".join(lines))
+
+
+# ── Play Command (Service Playground) ─────────────────────────────
+
+
+@cli.command()
+@click.argument("service_name")
+def play(service_name: str):
+  """
+  Interactive playground for a service.
+
+  Instantiates the service with mocked dependencies (TestAcquire)
+  and drops into a REPL where you can call methods directly.
+
+  Examples:
+      services play users
+      services play v1/billing
+  """
+  # Add tests/ to path so we can import the testing harness
+  project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+  tests_path = os.path.join(project_root, "tests")
+  if tests_path not in sys.path:
+    sys.path.insert(0, tests_path)
+
+  from testing import ServiceTestClient, MockRPCService, MockMicroservice
+
+  discovery = ServiceDiscovery()
+  svc_info = discovery.get_service_info(service_name)
+
+  if not svc_info:
+    all_services = discovery.discover_all()
+    available = ", ".join(s.name for s in all_services) if all_services else "(none)"
+    format_error(
+      "Service Not Found",
+      f"Service '{service_name}' not found.",
+      hint=f"Available services: {available}\n\nRun: services list",
+    )
+    return
+
+  # Import the service module and find the class
+  try:
+    service_module = importlib.import_module(svc_info.module_path)
+  except ModuleNotFoundError as e:
+    format_error(
+      "Import Failed",
+      f"Could not import module '{svc_info.module_path}'.",
+      hint=(
+        f"Original error: {e}\n\n"
+        f"1. Check that {svc_info.module_path.replace('.', '/')}/__init__.py exists\n"
+        f"2. Check for syntax errors in the module\n"
+        f"3. Run: uv run python -c \"import {svc_info.module_path}\""
+      ),
+    )
+    return
+
+  service_class = None
+  for name, cls in inspect.getmembers(service_module, inspect.isclass):
+    if name.endswith("Service") and cls.__module__ == service_module.__name__:
+      service_class = cls
+      break
+
+  if not service_class:
+    format_error(
+      "No Service Class",
+      f"No class ending in 'Service' found in {svc_info.module_path}.",
+      hint="The module must export a class whose name ends with 'Service'.\nExample: class UsersService:",
+    )
+    return
+
+  # Auto-detect RPC descriptors and build mock dict
+  rpc_mocks: dict = {}
+  ms_mocks: dict = {}
+  for attr_name in vars(service_class):
+    if attr_name.startswith("_"):
+      continue
+    val = getattr(service_class, attr_name, None)
+    if type(val).__name__ == "RemoteServiceDescriptor":
+      rpc_mocks[attr_name] = {}
+    elif any(
+      p.__name__ == "Microservice" and "microservices" in getattr(p, "__module__", "")
+      for p in type(val).__mro__
+    ):
+      ms_mocks[attr_name] = {}
+
+  # Instantiate via ServiceTestClient
+  client = ServiceTestClient(
+    service_class,
+    rpc=rpc_mocks or None,
+    microservices=ms_mocks or None,
+    service_name=svc_info.name,
+  )
+
+  # Discover available methods
+  available_methods = []
+  for m in ["get", "post", "put", "delete", "patch"]:
+    if hasattr(client.instance, m):
+      available_methods.append(m)
+  if hasattr(client.instance, "http_exposed"):
+    for route in client.instance.http_exposed:
+      if "=" in route:
+        http_method, sub_path = route.split("=", 1)
+        endpoint_name = f"{http_method}_{sub_path}"
+        if hasattr(client.instance, endpoint_name):
+          available_methods.append(endpoint_name)
+
+  # Header
+  click.echo()
+  click.echo(f"  Singularity Playground -- {svc_info.name} ({svc_info.class_name})")
+  click.echo(f"  Available methods: {', '.join(available_methods)}")
+  if rpc_mocks:
+    click.echo(f"  RPC dependencies: {', '.join(rpc_mocks.keys())} (auto-mocked)")
+  if ms_mocks:
+    click.echo(f"  Microservice deps: {', '.join(ms_mocks.keys())} (auto-mocked)")
+  click.echo()
+  click.echo("  Commands: .help  .rpc  .ms  .calls  .quit")
+  click.echo()
+
+  def _show_help():
+    click.echo()
+    click.echo("  Method calls:")
+    for m in available_methods:
+      method_obj = getattr(client.instance, m, None)
+      if method_obj:
+        sig = inspect.signature(method_obj)
+        click.echo(f"    {m}{sig}")
+    click.echo()
+    click.echo("  Dot commands:")
+    click.echo("    .rpc <name> <method> <json>  -- set RPC mock response")
+    click.echo("    .ms <name> <method> <json>   -- set Microservice mock response")
+    click.echo("    .calls                       -- show recorded RPC/MS calls")
+    click.echo("    .help                        -- show this help")
+    click.echo("    .quit                        -- exit playground")
+    click.echo()
+
+  # REPL loop
+  while True:
+    try:
+      raw = input(f"  > {svc_info.name}> ").strip()
+    except (EOFError, KeyboardInterrupt):
+      click.echo()
+      break
+
+    if not raw:
+      continue
+
+    # Dot commands
+    if raw == ".quit" or raw == ".exit":
+      break
+
+    if raw == ".help":
+      _show_help()
+      continue
+
+    if raw == ".calls":
+      click.echo()
+      if client.rpc_mocks:
+        for rpc_name, mock in client.rpc_mocks.items():
+          if mock.calls:
+            for c in mock.calls:
+              click.echo(f"    RPC {rpc_name}.{c['method']}({c['kwargs']})")
+          else:
+            click.echo(f"    RPC {rpc_name}: (no calls)")
+      if client.ms_mocks:
+        for ms_name, mock in client.ms_mocks.items():
+          if mock.calls:
+            for c in mock.calls:
+              click.echo(f"    MS {ms_name}.{c.get('service', '')}.{c['method']}({c['kwargs']})")
+          else:
+            click.echo(f"    MS {ms_name}: (no calls)")
+      if not client.rpc_mocks and not client.ms_mocks:
+        click.echo("    (no RPC/MS dependencies)")
+      click.echo()
+      continue
+
+    if raw.startswith(".rpc "):
+      _handle_mock_command(raw[5:], client.rpc_mocks, "RPC", MockRPCService)
+      continue
+
+    if raw.startswith(".ms "):
+      _handle_mock_command(raw[4:], client.ms_mocks, "MS", MockMicroservice)
+      continue
+
+    # Method call
+    _execute_method_call(raw, client, available_methods)
+
+
+def _handle_mock_command(args_str: str, mocks_dict: dict, label: str, mock_cls: type) -> None:
+  """Handle .rpc / .ms commands to set mock responses."""
+  parts = args_str.strip().split(None, 2)
+  if len(parts) < 3:
+    click.echo(f"    Usage: .{label.lower()} <name> <method> <json_response>")
+    return
+
+  name, method, response_str = parts
+  try:
+    response = json.loads(response_str)
+  except json.JSONDecodeError as e:
+    click.echo(f"    Invalid JSON: {e}")
+    return
+
+  if name not in mocks_dict:
+    mocks_dict[name] = mock_cls({method: response})
+  else:
+    mocks_dict[name]._responses[method] = response
+  click.echo(f"    OK: {name}.{method} -> {response_str}")
+
+
+def _execute_method_call(raw: str, client, available_methods: list) -> None:
+  """Parse and execute a method call from playground input."""
+  import ast
+  import asyncio
+
+  try:
+    tree = ast.parse(raw, mode="eval")
+  except SyntaxError as e:
+    click.echo(f"    Syntax error: {e}")
+    return
+
+  if not isinstance(tree.body, ast.Call):
+    click.echo("    Expected a method call, e.g. get() or post(data={\"key\": \"val\"})")
+    return
+
+  call_node = tree.body
+
+  # Get method name
+  if isinstance(call_node.func, ast.Name):
+    method_name = call_node.func.id
+  elif isinstance(call_node.func, ast.Attribute):
+    method_name = call_node.func.attr
+  else:
+    click.echo("    Could not parse method name")
+    return
+
+  if method_name not in available_methods and method_name != "call":
+    click.echo(f"    Unknown method '{method_name}'. Available: {', '.join(available_methods)}")
+    return
+
+  # Evaluate arguments
+  try:
+    args = [ast.literal_eval(arg) for arg in call_node.args]
+    kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in call_node.keywords}
+  except (ValueError, TypeError) as e:
+    click.echo(f"    Could not parse arguments: {e}")
+    return
+
+  # Execute
+  method = getattr(client.instance, method_name, None)
+  if method is None:
+    click.echo(f"    Method '{method_name}' not found on service instance")
+    return
+
+  try:
+    result = asyncio.run(method(*args, **kwargs))
+    click.echo(f"    {json.dumps(result, indent=2, default=str)}")
+  except Exception as e:
+    click.echo(f"    Error: {type(e).__name__}: {e}")
+
+
+# ── Stubs Command (RPC Stub Generation) ──────────────────────────
+
+
+@cli.command()
+@click.option(
+  "--output", "-o",
+  default=None,
+  help="Output file path (default: src/microservices/__base/rpc/stubs.py)",
+)
+def stubs(output: str | None):
+  """
+  Generate typed RPC stub classes from discovered services.
+
+  Introspects all rpc_exposed services and generates a Python file
+  with typed async method stubs for IDE autocomplete.
+
+  Examples:
+      services stubs
+      services stubs --output ./rpc_stubs.py
+  """
+  discovery = ServiceDiscovery()
+  all_services = discovery.discover_all(include_core=True)
+  rpc_services = [s for s in all_services if s.rpc_exposed]
+
+  if not rpc_services:
+    click.echo("No RPC-exposed services found.")
+    return
+
+  # Default output path
+  if output is None:
+    output = os.path.join(
+      os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+      "microservices", "__base", "rpc", "stubs.py",
+    )
+
+  # Generate stubs
+  lines = [
+    '"""',
+    "Auto-generated RPC stubs -- do not edit.",
+    "Run `services stubs` to regenerate.",
+    '"""',
+    "",
+    "from typing import Any",
+    "",
+  ]
+
+  for svc in rpc_services:
+    try:
+      service_module = importlib.import_module(svc.module_path)
+    except ModuleNotFoundError:
+      continue
+
+    service_class = None
+    for name, cls in inspect.getmembers(service_module, inspect.isclass):
+      if name.endswith("Service") and cls.__module__ == service_module.__name__:
+        service_class = cls
+        break
+
+    if not service_class:
+      continue
+
+    # Generate class name: billing -> BillingRPC
+    stub_name = svc.name.replace("_", " ").title().replace(" ", "") + "RPC"
+    lines.append("")
+    lines.append(f"class {stub_name}:")
+    lines.append(f'  """Stub for \'{svc.name}\' service."""')
+
+    # Collect method names (discovery stores them uppercase, class uses lowercase)
+    method_names = [m.lower() for m in svc.methods]
+    if svc.http_exposed:
+      for route in svc.http_exposed:
+        if "=" in route:
+          http_method, sub_path = route.split("=", 1)
+          endpoint_name = f"{http_method}_{sub_path}"
+          if hasattr(service_class, endpoint_name):
+            method_names.append(endpoint_name)
+
+    has_methods = False
+    for method_name in method_names:
+      method = getattr(service_class, method_name, None)
+      if method is None or not callable(method):
+        continue
+
+      sig = inspect.signature(method)
+      params = []
+      for param_name, param in sig.parameters.items():
+        if param_name == "self":
+          continue
+        annotation = param.annotation
+        if annotation == inspect.Parameter.empty:
+          type_str = "Any"
+        elif isinstance(annotation, type):
+          type_str = annotation.__name__
+        else:
+          type_str = str(annotation)
+
+        if param.default is inspect.Parameter.empty:
+          params.append(f"{param_name}: {type_str}")
+        else:
+          params.append(f"{param_name}: {type_str} = {param.default!r}")
+
+      return_annotation = sig.return_annotation
+      if return_annotation == inspect.Signature.empty:
+        return_str = "Any"
+      elif isinstance(return_annotation, type):
+        return_str = return_annotation.__name__
+      else:
+        return_str = str(return_annotation)
+
+      params_str = ", ".join(params)
+      if params_str:
+        params_str = ", " + params_str
+      lines.append(f"  async def {method_name}(self{params_str}) -> {return_str}: ...")
+      has_methods = True
+
+    if not has_methods:
+      lines.append("  ...")
+
+  lines.append("")
+
+  content = "\n".join(lines)
+
+  try:
+    os.makedirs(os.path.dirname(output), exist_ok=True)
+    with open(output, "w") as f:
+      f.write(content)
+    click.echo(f"Generated RPC stubs: {output}")
+    click.echo(f"  {len(rpc_services)} service(s) stubbed")
+  except OSError as e:
+    format_error(
+      "Write Failed",
+      f"Could not write stubs to '{output}'.",
+      hint=f"Original error: {e}\n\nCheck file permissions and that the directory exists.",
+    )
+    sys.exit(1)
+
+
+# ── Dashboard Command ──────────────────────────────────────────────
+
+
+@cli.command()
+def dashboard():
+  """Open the live service dashboard (requires textual)."""
+  try:
+    from cli.dashboard.app import SingularityDashboard
+  except ImportError:
+    format_error(
+      "Missing Dependency",
+      "The dashboard requires the 'textual' package.",
+      hint="Install with:\n  uv add 'singularity[dashboard]'\n  uv pip install textual",
+    )
+    return
+  app = SingularityDashboard()
+  app.run()
 
 
 def main():

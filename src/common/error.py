@@ -20,6 +20,10 @@ class BaseCustomError(Exception):
     log.error(message, error_code=error_code, status_code=status_code, details=self.details)
     super().__init__(self.message)
 
+  @property
+  def hint(self) -> str:
+    return ""
+
 
 class DatabaseError(BaseCustomError):
   """Database related errors."""
@@ -30,6 +34,14 @@ class DatabaseError(BaseCustomError):
       error_code="DATABASE_ERROR",
       status_code=500,
       details={"original_error": str(original_error) if original_error else None, **(details or {})},
+    )
+
+  @property
+  def hint(self) -> str:
+    return (
+      "1. Check your database connection string in settings\n"
+      "2. Ensure the database server is running\n"
+      "3. Check that migrations are up to date: scripts startup"
     )
 
 
@@ -49,11 +61,20 @@ class NotFoundError(BaseCustomError):
   """Resource not found error."""
 
   def __init__(self, message: str, resource_type: str, resource_id: Any, details: Optional[Dict[str, Any]] = None):
+    self._resource_type = resource_type
+    self._resource_id = resource_id
     super().__init__(
       message=message,
       error_code="NOT_FOUND",
       status_code=404,
       details={"resource_type": resource_type, "resource_id": str(resource_id), **(details or {})},
+    )
+
+  @property
+  def hint(self) -> str:
+    return (
+      f"Resource '{self._resource_type}' with ID '{self._resource_id}' was not found.\n"
+      f"Check that the ID is correct and the resource exists."
     )
 
 

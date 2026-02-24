@@ -10,6 +10,8 @@ from typing import Optional
 
 import click
 
+from common.errors import format_error
+
 # Ensure src is in path for imports
 from scripts.core.create_script import ScriptGenerator
 from scripts.core.script_runner import ScriptRunner, run_startup_scripts
@@ -51,7 +53,7 @@ def create(script_name: str, description: str, overwrite: bool):
     click.echo(f"2. Run it with: scripts run {script_name}")
 
   except Exception as e:
-    click.echo(f"Error creating script: {e}", err=True)
+    format_error("Create Failed", str(e))
     sys.exit(1)
 
 

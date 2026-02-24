@@ -229,6 +229,9 @@ class ServiceGenerator:
     if is_webhook:
       attrs.append(WEBHOOK_EVENTS)
 
+    if not is_webhook:
+      attrs.append("  # hooks = {}")
+
     if rpc and not is_webhook:
       attrs.append("  rpc_exposed = True")
 

@@ -3,8 +3,7 @@ import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
 
 export default defineConfig({
-  site: 'https://pratyush618.github.io',
-  base: '/singularity-fm',
+  site: 'https://singularity-fm.vercel.app',
   integrations: [
     mermaid({
       mermaidConfig: {
@@ -187,6 +186,7 @@ export default defineConfig({
           label: 'Guides',
           items: [
             { label: 'Services', slug: 'guides/services' },
+            { label: 'Hooks & Lifecycle', slug: 'guides/hooks' },
             { label: 'Inter-Service RPC', slug: 'guides/rpc' },
             { label: 'Webhooks', slug: 'guides/webhooks' },
             { label: 'Background Tasks', slug: 'guides/background-tasks' },
