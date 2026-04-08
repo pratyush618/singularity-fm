@@ -1,41 +1,63 @@
 [project]
-name = "singularity"
+name = "singularity-fm"
 version = "0.1.0"
-description = "Add your description here"
+description = "Convention-based FastAPI microservices framework"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12"
 dependencies = [
-    "alembic>=1.18.3",
-    "asyncpg>=0.31.0",
     "click>=8.1.7",
     "fastapi[standard]>=0.128.6",
     "httpx>=0.28.1",
     "loguru>=0.7.3",
-    "pre-commit>=4.5.1",
-    "psycopg2-binary>=2.9.11",
-    "pyjwt[crypto]>=2.11.0",
-    "requests>=2.32.5",
+    "pydantic-settings>=2.0",
+    "python-dotenv>=1.0",
     "rich>=13.0",
-    "sqlalchemy[asyncio]>=2.0.46",
 ]
 
 [project.optional-dependencies]
+db = [
+    "alembic>=1.18.3",
+    "asyncpg>=0.31.0",
+    "psycopg2-binary>=2.9.11",
+    "sqlalchemy[asyncio]>=2.0.46",
+]
+tasks = [
+    "celery[redis]>=5.3.1",
+    "celery-redbeat>=2.3.3",
+    "redis>=7.1.1",
+]
+auth = [
+    "pyjwt[crypto]>=2.11.0",
+]
 dashboard = ["textual>=1.0"]
+all = [
+    "alembic>=1.18.3",
+    "asyncpg>=0.31.0",
+    "psycopg2-binary>=2.9.11",
+    "sqlalchemy[asyncio]>=2.0.46",
+    "celery[redis]>=5.3.1",
+    "celery-redbeat>=2.3.3",
+    "redis>=7.1.1",
+    "pyjwt[crypto]>=2.11.0",
+    "textual>=1.0",
+]
 
 [project.scripts]
-scripts = "cli.scripts:main"
-tasks = "cli.tasks:main"
-services = "cli.services:main"
-
-
+singularity = "singularity.cli:cli"
 
 [dependency-groups]
 dev = [
-    "celery-redbeat>=2.3.3",
-    "celery[redis]>=5.3.1",
-    "mypy>=1.19.1",
+    "alembic>=1.18.3",
+    "asyncpg>=0.31.0",
     "psycopg2-binary>=2.9.11",
+    "sqlalchemy[asyncio]>=2.0.46",
+    "celery[redis]>=5.3.1",
+    "celery-redbeat>=2.3.3",
     "redis>=7.1.1",
+    "pyjwt[crypto]>=2.11.0",
+    "mypy>=1.19.1",
+    "pre-commit>=4.5.1",
+    "requests>=2.32.5",
     "ruff>=0.15.0",
     "types-pyyaml>=6.0.12.20250915",
     "types-requests>=2.32.4.20260107",
@@ -51,28 +73,23 @@ build-backend = "hatchling.build"
 [tool.uv]
 package = true
 
+[tool.hatch.build]
+include = ["singularity/**"]
+
 [tool.hatch.build.targets.wheel]
-packages = [
-    "src/cli",
-    "src/common",
-    "src/config",
-    "src/database",
-    "src/dependencies",
-    "src/libs",
-    "src/middlewares",
-    "src/microservices",
-    "src/models",
-    "src/schemas",
-    "src/scripts",
-    "src/services",
-    "src/tasks",
-    "src/utils",
-]
+packages = ["singularity"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.format]
+indent-style = "space"
+indent-width = 4
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
-pythonpath = ["src", "tests"]
+pythonpath = ["tests"]
 filterwarnings = [
   "ignore::pytest.PytestCollectionWarning",
 ]
