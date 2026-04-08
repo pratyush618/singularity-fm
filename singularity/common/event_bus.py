@@ -84,6 +84,8 @@ class EventBus:
 
     async def _listen(self) -> None:
         """Listen for Redis pub/sub messages and dispatch to local handlers."""
+        if self._pubsub is None:
+            return
         while True:
             try:
                 message = await self._pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
