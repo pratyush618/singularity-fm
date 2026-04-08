@@ -5,7 +5,7 @@ Uses inline service classes so the examples work standalone
 without requiring specific services to exist in src/services/.
 """
 
-from testing import ServiceTestClient, TestAcquire
+from singularity.testing import ServiceTestClient, TestAcquire
 
 
 # ── Inline test services ──
@@ -82,9 +82,12 @@ async def test_no_acquire_service():
 
 async def test_rpc_mock():
   """Test that RPC calls are intercepted and return mock responses."""
-  client = ServiceTestClient(ServiceWithRPC, rpc={
-    "billing": {"get_account": {"account_id": "abc123", "balance": 100}},
-  })
+  client = ServiceTestClient(
+    ServiceWithRPC,
+    rpc={
+      "billing": {"get_account": {"account_id": "abc123", "balance": 100}},
+    },
+  )
 
   result = await client.post({"user_id": "user1"})
   assert result["status"] == "created"
@@ -93,9 +96,12 @@ async def test_rpc_mock():
 
 async def test_rpc_call_recording():
   """Test that RPC calls are recorded for assertion."""
-  client = ServiceTestClient(ServiceWithRPC, rpc={
-    "billing": {"get_account": {"account_id": "abc123"}},
-  })
+  client = ServiceTestClient(
+    ServiceWithRPC,
+    rpc={
+      "billing": {"get_account": {"account_id": "abc123"}},
+    },
+  )
 
   await client.post({"user_id": "user1"})
 
@@ -110,10 +116,13 @@ async def test_rpc_call_recording():
 
 async def test_custom_settings():
   """Test that custom settings are accessible via acquire.settings."""
-  client = ServiceTestClient(SimpleService, settings={
-    "environment": "test",
-    "api_key": "test_key_123",
-  })
+  client = ServiceTestClient(
+    SimpleService,
+    settings={
+      "environment": "test",
+      "api_key": "test_key_123",
+    },
+  )
 
   assert client.acquire.settings.environment == "test"
   assert client.acquire.settings.api_key == "test_key_123"
@@ -133,7 +142,7 @@ async def test_custom_acquire():
 
 async def test_webhook_event():
   """Test webhook event dispatch."""
-  from services.__base.webhook import BaseWebhook
+  from singularity.core.webhook import BaseWebhook
 
   class TestWebhook(BaseWebhook):
     events = {"order.created": "handle_order_created"}
@@ -150,7 +159,7 @@ async def test_webhook_event():
 
 async def test_webhook_unhandled_event():
   """Test webhook with unhandled event type."""
-  from services.__base.webhook import BaseWebhook
+  from singularity.core.webhook import BaseWebhook
 
   class TestWebhook(BaseWebhook):
     events = {}
@@ -162,7 +171,7 @@ async def test_webhook_unhandled_event():
 
 async def test_webhook_verification_failure():
   """Test webhook with failed verification."""
-  from services.__base.webhook import BaseWebhook
+  from singularity.core.webhook import BaseWebhook
 
   class TestWebhook(BaseWebhook):
     events = {"test": "handle_test"}

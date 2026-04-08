@@ -8,7 +8,7 @@ and the _wrap_with_hooks function directly.
 
 from unittest.mock import AsyncMock, MagicMock
 
-from services.__base.hooks import HookContext, _collect_hooks, _wrap_with_hooks
+from singularity.core.hooks import HookContext, _collect_hooks, _wrap_with_hooks
 
 
 # ── Helper: run a hooked endpoint ──
@@ -389,3 +389,229 @@ async def test_full_hook_chain():
   result = await _run_hooked(svc, "post", data={"x": 1})
   assert log == ["before_all", "before_post", "method", "after_all"]
   assert result == {"data": {"x": 1}, "hooked": True}
+
+
+# ── Cache hook tests ──
+
+
+async def test_cache_hit_short_circuits():
+  """Cache before-hook returns cached result, skipping the method."""
+  method_called = False
+  mock_cache = AsyncMock()
+  mock_cache.get.return_value = {"cached": True}
+
+  class CachedService:
+    cache = {"get": {"ttl": 60, "key": "test:get"}}
+
+    def __init__(self):
+      self.acquire = MagicMock()
+      self.acquire.deps_cache = mock_cache
+
+    async def get(self):
+      nonlocal method_called
+      method_called = True
+      return {"cached": False}
+
+  svc = CachedService()
+  svc._service_name = "test"
+  result = await _run_hooked(svc, "get")
+  assert result == {"cached": True}
+  assert not method_called
+  mock_cache.get.assert_awaited_once_with("test:get")
+
+
+async def test_cache_miss_stores_result():
+  """Cache miss: method runs, result stored in cache."""
+  mock_cache = AsyncMock()
+  mock_cache.get.return_value = None
+
+  class CachedService:
+    cache = {"get": {"ttl": 120, "key": "test:get"}}
+
+    def __init__(self):
+      self.acquire = MagicMock()
+      self.acquire.deps_cache = mock_cache
+
+    async def get(self):
+      return {"data": [1, 2, 3]}
+
+  svc = CachedService()
+  svc._service_name = "test"
+  result = await _run_hooked(svc, "get")
+  assert result == {"data": [1, 2, 3]}
+  mock_cache.set.assert_awaited_once_with("test:get", {"data": [1, 2, 3]}, ttl_seconds=120)
+
+
+async def test_cache_invalidation():
+  """Method with 'invalidates' deletes target cache keys after running."""
+  mock_cache = AsyncMock()
+  mock_cache.get.return_value = None
+
+  class CachedService:
+    cache = {
+      "get": {"ttl": 60, "key": "items:list"},
+      "post": {"invalidates": ["get"]},
+    }
+
+    def __init__(self):
+      self.acquire = MagicMock()
+      self.acquire.deps_cache = mock_cache
+
+    async def post(self, data: dict):
+      return {"created": True}
+
+  svc = CachedService()
+  svc._service_name = "test"
+  result = await _run_hooked(svc, "post", data={"x": 1})
+  assert result == {"created": True}
+  mock_cache.delete.assert_awaited_once_with("items:list")
+
+
+async def test_cache_no_acquire_graceful():
+  """Cache hooks are no-ops when acquire is missing."""
+
+  class CachedService:
+    cache = {"get": {"ttl": 60, "key": "test:get"}}
+
+    async def get(self):
+      return {"ok": True}
+
+  svc = CachedService()
+  svc._service_name = "test"
+  result = await _run_hooked(svc, "get")
+  assert result == {"ok": True}
+
+
+async def test_cache_with_auto_key():
+  """Cache uses auto-generated key when no explicit key provided."""
+  mock_cache = AsyncMock()
+  mock_cache.get.return_value = None
+
+  class CachedService:
+    cache = {"get": {"ttl": 30}}
+
+    def __init__(self):
+      self.acquire = MagicMock()
+      self.acquire.deps_cache = mock_cache
+
+    async def get(self, user_id: str = "abc"):
+      return {"user_id": user_id}
+
+  svc = CachedService()
+  svc._service_name = "svc"
+  await _run_hooked(svc, "get", user_id="abc")
+  # Verify cache.set was called with an auto-generated key
+  call_args = mock_cache.set.call_args
+  key = call_args[0][0]
+  assert key.startswith("svc:get:")
+
+
+# ── Exception filter tests ──
+
+
+async def test_exception_filter_catches_matching():
+  """Exception filter matches and returns JSONResponse."""
+  from fastapi.responses import JSONResponse
+
+  class FilteredService:
+    exception_filters = {
+      ValueError: {"status": 400, "message": "Bad input"},
+    }
+
+    async def get(self):
+      raise ValueError("invalid value")
+
+  svc = FilteredService()
+  svc._service_name = "filtered"
+  result = await _run_hooked(svc, "get")
+  assert isinstance(result, JSONResponse)
+  assert result.status_code == 400
+
+
+async def test_exception_filter_no_match_propagates():
+  """Unmatched exceptions propagate normally."""
+
+  class FilteredService:
+    exception_filters = {
+      ValueError: {"status": 400, "message": "Bad input"},
+    }
+
+    async def get(self):
+      raise RuntimeError("unexpected")
+
+  svc = FilteredService()
+  svc._service_name = "filtered"
+  try:
+    await _run_hooked(svc, "get")
+    assert False, "Should have raised"
+  except RuntimeError as e:
+    assert str(e) == "unexpected"
+
+
+async def test_exception_filter_subclass_matching():
+  """Exception filter matches subclasses via isinstance."""
+  from fastapi.responses import JSONResponse
+
+  class CustomError(ValueError):
+    pass
+
+  class FilteredService:
+    exception_filters = {
+      ValueError: {"status": 422, "message": "Validation failed"},
+    }
+
+    async def get(self):
+      raise CustomError("subclass error")
+
+  svc = FilteredService()
+  svc._service_name = "filtered"
+  result = await _run_hooked(svc, "get")
+  assert isinstance(result, JSONResponse)
+  assert result.status_code == 422
+
+
+async def test_exception_filter_before_error_hooks():
+  """Exception filters take precedence over error hooks."""
+  from fastapi.responses import JSONResponse
+
+  error_hook_ran = False
+
+  async def error_hook(ctx):
+    nonlocal error_hook_ran
+    error_hook_ran = True
+
+  class FilteredService:
+    hooks = {"error": {"all": [error_hook]}}
+    exception_filters = {
+      ValueError: {"status": 400, "message": "Caught by filter"},
+    }
+
+    async def get(self):
+      raise ValueError("test")
+
+  svc = FilteredService()
+  svc._service_name = "filtered"
+  result = await _run_hooked(svc, "get")
+  assert isinstance(result, JSONResponse)
+  assert not error_hook_ran
+
+
+async def test_exception_filter_miss_falls_to_error_hook():
+  """When no filter matches, error hooks run as usual."""
+
+  async def handle_error(ctx):
+    ctx.result = {"handled": True}
+
+  class FilteredService:
+    exception_filters = {
+      ValueError: {"status": 400, "message": "Bad input"},
+    }
+    hooks = {"error": {"all": [handle_error]}}
+
+    async def get(self):
+      raise RuntimeError("not a ValueError")
+
+  svc = FilteredService()
+  svc._service_name = "filtered"
+  result = await _run_hooked(svc, "get")
+  assert result == {"handled": True}

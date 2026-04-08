@@ -8,10 +8,10 @@ import json
 from io import StringIO
 from unittest.mock import AsyncMock, patch
 
-from testing import MockRPCService, MockMicroservice
+from singularity.testing import MockRPCService, MockMicroservice
 
 # Import the helper functions from the CLI module
-from cli.services import _execute_method_call, _handle_mock_command
+from singularity.cli.services import _execute_method_call, _handle_mock_command
 
 
 # ── Mock client for testing ──

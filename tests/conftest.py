@@ -1,6 +1,6 @@
 import pytest
 
-from testing import TestAcquire
+from singularity.testing import TestAcquire
 
 
 @pytest.fixture
