@@ -64,7 +64,7 @@ flowchart TB
 Every background task is a plain synchronous function wrapped with `@task`. The decorator registers it in a global registry that `TaskRunner` discovers at startup.
 
 ```python
-from tasks import task
+from singularity.tasks import task
 
 @task(name="send_email", notify=["log"])
 def send_email(to: str, subject: str, body: str) -> dict:
@@ -100,7 +100,7 @@ def process_order(order_id: str, items: list, priority: int = 0) -> dict:
 
 ## Task Organization
 
-Tasks live in `src/tasks/executable/`. The runner supports two layouts.
+Tasks live in `tasks/executable/`. The runner supports two layouts.
 
 <Tabs>
   <TabItem label="Single-file tasks">
@@ -211,7 +211,7 @@ Singularity includes four built-in channels. You can also register custom ones.
     Sends an HTTP request (POST or PUT) to an external URL with the task result as a JSON payload. Configuration is provided via the `WebhookConfig` dataclass.
 
     ```python
-    from tasks.core.notifications.webhook_channel import WebhookConfig
+    from singularity.tasks.notifications.webhook_channel import WebhookConfig
 
     slack_config = WebhookConfig(
         url="https://hooks.slack.com/services/T00/B00/xxxxx",
@@ -321,7 +321,7 @@ The callback receives three arguments:
 Extend the notification system by implementing the `NotificationChannel` abstract base class and registering it with the `TaskRunner`.
 
 ```python
-from tasks.core.notifications import NotificationChannel
+from singularity.tasks.notifications import NotificationChannel
 
 class PagerDutyChannel(NotificationChannel):
     """Alert PagerDuty on task failure."""
@@ -356,7 +356,7 @@ class PagerDutyChannel(NotificationChannel):
 Register it during application startup:
 
 ```python
-from tasks.core.runner import TaskRunner
+from singularity.tasks.runner import TaskRunner
 
 runner = TaskRunner()
 runner.register_notification_channel("pagerduty", PagerDutyChannel())
@@ -465,7 +465,7 @@ tasks list
 tasks info send_email
 
 # Create a new task with boilerplate
-tasks create send_notification -d "Send push notifications to users"
+singularity generate task send_notification -d "Send push notifications to users"
 
 # Trigger a task manually with keyword arguments
 tasks run send_email -k '{"to": "user@example.com", "subject": "Hello", "body": "World"}'
@@ -486,8 +486,8 @@ Putting it all together -- a task with webhook notifications, a completion callb
 ```python
 # src/tasks/executable/process_payment.py
 
-from tasks import task
-from tasks.core.notifications.webhook_channel import WebhookConfig
+from singularity.tasks import task
+from singularity.tasks.notifications.webhook_channel import WebhookConfig
 
 slack_webhook = WebhookConfig(
     url="https://hooks.slack.com/services/T00/B00/xxxxx",

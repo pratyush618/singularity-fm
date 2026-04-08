@@ -47,7 +47,7 @@ The public RPC interface. The module-level `rpc` singleton is an instance of thi
 ### Usage Patterns
 
 ```python
-from microservices.__base.rpc import rpc
+from singularity.rpc import rpc
 
 # Pattern 1: Direct proxy call
 result = await rpc("orders").payments.charge(user_id="u1", amount=9.99)
@@ -180,8 +180,8 @@ Base class for declaring remote microservice dependencies. Uses the Python descr
 ### Usage Example
 
 ```python
-from microservices.__base.microservice import Microservice
-from config.settings import settings
+from singularity.microservices.microservice import Microservice
+from singularity.config import settings
 
 class BillingMS(Microservice):
     host_url = settings.billing_host_url

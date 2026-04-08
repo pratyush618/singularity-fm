@@ -73,8 +73,8 @@ Stripe sends webhook events as JSON with a `stripe-signature` header containing 
 import hmac
 import hashlib
 
-from services.__base.webhook import BaseWebhook
-from services.__base.acquire import Acquire
+from singularity.core.webhook import BaseWebhook
+from singularity.core.acquire import Acquire
 
 
 class StripeService(BaseWebhook):
@@ -170,8 +170,8 @@ GitHub sends the event type in the `x-github-event` header and uses `x-hub-signa
 import hmac
 import hashlib
 
-from services.__base.webhook import BaseWebhook
-from services.__base.acquire import Acquire
+from singularity.core.webhook import BaseWebhook
+from singularity.core.acquire import Acquire
 
 
 class GithubService(BaseWebhook):
@@ -361,13 +361,13 @@ The CLI provides a `webhook` template that generates a complete `BaseWebhook` su
 
 ```bash
 # Create a Stripe webhook receiver
-services create v1/stripe --template webhook -d "Stripe webhook receiver"
+singularity generate service v1/stripe --template webhook -d "Stripe webhook receiver"
 
 # Create a GitHub webhook receiver
-services create v1/github --template webhook -d "GitHub webhook receiver"
+singularity generate service v1/github --template webhook -d "GitHub webhook receiver"
 
 # Webhook with database access (Acquire is included by default for webhooks)
-services create v1/shopify --template webhook --db -d "Shopify webhook receiver"
+singularity generate service v1/shopify --template webhook --db -d "Shopify webhook receiver"
 ```
 
 The generated file includes:

@@ -10,7 +10,7 @@ import ConfigMatrix from '../../../components/ConfigMatrix.astro';
 
 Singularity uses **Pydantic Settings** (`pydantic-settings`) for configuration management. All settings are defined in a single `Settings` class, loaded from environment variables and a `.env` file, and exposed as a module-level singleton. Every part of the application -- services, middleware, the RPC layer, the logger -- reads from this one source of truth.
 
-The settings module lives at `src/config/settings.py` and is re-exported from `src/config/__init__.py`.
+The settings module lives at `singularity/config.py` and is re-exported from `singularity/__init__.py`.
 
 ---
 
@@ -19,7 +19,7 @@ The settings module lives at `src/config/settings.py` and is re-exported from `s
 Here is the full `Settings` class as defined in the project:
 
 ```python
-# src/config/settings.py
+# singularity/config.py
 from dotenv import load_dotenv
 from pydantic_settings import BaseSettings
 
@@ -116,13 +116,13 @@ RPC_BASE_URL=http://localhost:8000
 
 ## Logging Configuration
 
-Logging is configured in `src/common/logger.py` using **Loguru**. The logger reads the `environment` setting at import time and configures handlers accordingly.
+Logging is configured in `singularity/common/logger.py` using **Loguru**. The logger reads the `environment` setting at import time and configures handlers accordingly.
 
 ```python
-# src/common/logger.py
+# singularity/common/logger.py
 import sys
 from loguru import logger
-from config.settings import settings
+from singularity.config import settings
 
 env = settings.environment
 
@@ -158,7 +158,7 @@ The summary of logging behavior per environment:
 To use the logger anywhere in the application:
 
 ```python
-from common.logger import log
+from singularity.common.logger import log
 
 log.info("Server started")
 log.debug("Processing request", request_id="abc123")
@@ -176,7 +176,7 @@ The `settings` singleton can be imported from anywhere in the codebase. There ar
 from config import settings
 
 # Option 2: Import from the module directly
-from config.settings import settings
+from singularity.config import settings
 
 # Both return the same singleton instance
 db_url = settings.database_url
@@ -188,7 +188,7 @@ env = settings.environment
 Services receive an `Acquire` container in their constructor, but the settings singleton is also directly importable. Both approaches work:
 
 ```python
-from services.__base import Service
+from singularity.core import Service
 from config import settings
 
 
@@ -210,7 +210,7 @@ You can branch on the environment mode to change service behavior:
 
 ```python
 from config import settings
-from common.logger import log
+from singularity.common.logger import log
 
 
 async def send_notification(user_id: str, message: str):
@@ -228,12 +228,12 @@ async def send_notification(user_id: str, message: str):
 
 ## Extending Settings
 
-To add custom configuration fields for your application, add new fields to the `Settings` class in `src/config/settings.py`. Pydantic will automatically look for a matching environment variable (case-insensitive).
+To add custom configuration fields for your application, add new fields to the `Settings` class in `singularity/config.py`. Pydantic will automatically look for a matching environment variable (case-insensitive).
 
 ### Adding a New Field
 
 ```python
-# src/config/settings.py
+# singularity/config.py
 class Settings(BaseSettings):
     """Settings class."""
 

@@ -5,7 +5,7 @@ description: Complete API reference for the background task system — @task dec
 
 import { Aside } from '@astrojs/starlight/components';
 
-This page documents the Singularity background task system, built on Celery and Redis. All signatures are taken directly from the source code in `src/tasks/core/`.
+This page documents the Singularity background task system, built on Celery and Redis. All signatures are taken directly from the source code in `singularity/tasks/`.
 
 ---
 
@@ -34,7 +34,7 @@ A decorator function that wraps `fn` in a `TaskWrapper` and returns it.
 ### Usage
 
 ```python
-from tasks import task
+from singularity.tasks import task
 
 @task(name="send_email", notify=["log", "callback"])
 def send_email(to: str, subject: str, body: str) -> dict:
@@ -127,7 +127,7 @@ Takes no parameters. Initializes an empty `task_map` and registers the four buil
 
 | Method | Parameters | Return Type | Description |
 |--------|------------|-------------|-------------|
-| `discover_tasks(register)` | `register: bool = True` | `Dict[str, TaskWrapper]` | Scan `src/tasks/executable/` for `@task`-decorated functions. Supports single-file tasks (`my_task.py`) and multi-file tasks (`complex_task/` directory). If `register=True`, also registers tasks with Celery. Set `register=False` for CLI listing. |
+| `discover_tasks(register)` | `register: bool = True` | `Dict[str, TaskWrapper]` | Scan `tasks/executable/` for `@task`-decorated functions. Supports single-file tasks (`my_task.py`) and multi-file tasks (`complex_task/` directory). If `register=True`, also registers tasks with Celery. Set `register=False` for CLI listing. |
 | `submit(task_name, *args, _meta, _countdown, _on_complete, **kwargs)` | See table below | `AsyncResult` | Submit a task for background execution via Celery. Returns a Celery `AsyncResult` with an `.id` attribute for tracking. |
 | `get_task(task_name)` | `task_name: str` | `Optional[TaskWrapper]` | Get a task wrapper by name for introspection. |
 | `list_tasks()` | _(none)_ | `List[Dict[str, Any]]` | List all registered tasks with their metadata (name, description, notify_channels, max_retries, time_limit, params). |
@@ -217,7 +217,7 @@ Dataclass for configuring a webhook notification target. Passed via `@task(notif
 ### Usage
 
 ```python
-from tasks.core.notifications.webhook_channel import WebhookConfig
+from singularity.tasks.notifications.webhook_channel import WebhookConfig
 
 slack_webhook = WebhookConfig(
     url="https://hooks.slack.com/services/xxx/yyy",

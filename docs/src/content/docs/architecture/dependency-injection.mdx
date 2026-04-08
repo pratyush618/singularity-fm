@@ -9,10 +9,10 @@ Singularity uses a lightweight, purpose-built dependency injection system center
 
 ## The Acquire Container
 
-`Acquire` is defined in `src/services/__base/acquire.py`. When instantiated, it eagerly initializes every shared resource the application needs:
+`Acquire` is defined in `singularity/core/acquire.py`. When instantiated, it eagerly initializes every shared resource the application needs:
 
 ```python
-# src/services/__base/acquire.py
+# singularity/core/acquire.py
 class Acquire:
     def __init__(self):
         self.db_session = async_session          # AsyncSession factory
@@ -72,7 +72,7 @@ Every service that receives `acquire` has access to the following resources:
 
 The injection mechanism is straightforward: the Manager inspects each service class's `__init__` signature at registration time. If the signature includes an `acquire` parameter, the Manager passes the Acquire singleton. Otherwise, the service is instantiated without arguments.
 
-Here is the relevant code from `src/services/__base/manager.py`:
+Here is the relevant code from `singularity/core/manager.py`:
 
 ```python
 # Inside Manager._register_service_from_path()
@@ -94,7 +94,7 @@ if service_class:
 This approach gives you explicit control: services that need shared resources declare the dependency in their constructor, while lightweight services skip the overhead entirely.
 
 <Aside type="tip">
-  The same pattern applies to middlewares. When the Manager discovers a middleware class in `src/middlewares/`, it inspects `__init__` for an `acquire` parameter. The exception handler middleware, for example, uses this to access the WebSocket manager and logger.
+  The same pattern applies to middlewares. When the Manager discovers a middleware class in `singularity/middleware/`, it inspects `__init__` for an `acquire` parameter. The exception handler middleware, for example, uses this to access the WebSocket manager and logger.
 </Aside>
 
 ---
@@ -159,7 +159,7 @@ A realistic service that combines database access, WebSocket broadcasting, backg
 
 ```python
 # src/services/v1/notifications/service.py
-from services.__base import Service
+from singularity.core import Service
 
 class NotificationsService(Service):
     def __init__(self, acquire):
@@ -196,7 +196,7 @@ Not every service needs shared resources. A health check endpoint, for example, 
 
 ```python
 # src/services/health/service.py
-from services.__base import Service
+from singularity.core import Service
 
 class HealthService(Service):
     async def get(self):
@@ -210,9 +210,9 @@ The Manager detects that `__init__` does not accept `acquire` and instantiates t
 Middlewares follow the same injection pattern. The exception handler middleware uses Acquire to access the WebSocket manager and logger:
 
 ```python
-# src/middlewares/exceptions.py
+# singularity/middleware/exceptions.py
 from starlette.middleware.base import BaseHTTPMiddleware
-from services.__base.acquire import Acquire
+from singularity.core.acquire import Acquire
 
 class Middleware(BaseHTTPMiddleware):
     def __init__(self, app, acquire: Acquire):
@@ -231,7 +231,7 @@ class Middleware(BaseHTTPMiddleware):
 
 ### Extending Acquire with Custom Dependencies
 
-To add a new shared resource, modify the `Acquire` class in `src/services/__base/acquire.py`:
+To add a new shared resource, modify the `Acquire` class in `singularity/core/acquire.py`:
 
 ```python
 class Acquire:

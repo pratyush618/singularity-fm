@@ -5,7 +5,7 @@ description: Middleware auto-discovery, the request processing chain, CORS confi
 
 import { Steps, Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Singularity's middleware and security layers sit between the incoming request and your service handlers. Middleware is auto-discovered from the `src/middlewares/` directory, and authentication is handled through FastAPI dependencies. This page covers the full request processing chain, how to write custom middleware, and how JWT authentication works for both HTTP and WebSocket connections.
+Singularity's middleware and security layers sit between the incoming request and your service handlers. Middleware is auto-discovered from the `singularity/middleware/` directory, and authentication is handled through FastAPI dependencies. This page covers the full request processing chain, how to write custom middleware, and how JWT authentication works for both HTTP and WebSocket connections.
 
 ## Middleware Chain
 
@@ -30,7 +30,7 @@ flowchart TB
 ```
 
 <Aside>
-  Middleware executes in reverse registration order on the way in, and in registration order on the way out. The CORS middleware is registered first in `app.py`, so it is the outermost layer. Auto-discovered middlewares from `src/middlewares/` are registered after CORS.
+  Middleware executes in reverse registration order on the way in, and in registration order on the way out. The CORS middleware is registered first in `app.py`, so it is the outermost layer. Auto-discovered middlewares from `singularity/middleware/` are registered after CORS.
 </Aside>
 
 ### Processing Order
@@ -38,18 +38,18 @@ flowchart TB
 | Order | Layer | Source | Purpose |
 |---|---|---|---|
 | 1 | **CORS** | `app.py` (explicit) | Handle preflight requests, set `Access-Control-*` headers |
-| 2 | **Rate Limiter** | `src/middlewares/ratelimit.py` (auto-discovered) | Sliding-window per-IP throttling |
-| 3 | **Exception Handler** | `src/middlewares/exceptions.py` (auto-discovered) | Catch unhandled exceptions, return structured errors |
-| 4 | **JWTBearer** | `src/dependencies/security.py` (FastAPI dependency) | Validate Bearer tokens on protected routes |
+| 2 | **Rate Limiter** | `singularity/middleware/ratelimit.py` (auto-discovered) | Sliding-window per-IP throttling |
+| 3 | **Exception Handler** | `singularity/middleware/exceptions.py` (auto-discovered) | Catch unhandled exceptions, return structured errors |
+| 4 | **JWTBearer** | `singularity/security/security.py` (FastAPI dependency) | Validate Bearer tokens on protected routes |
 
 ---
 
 ## Middleware Auto-Discovery
 
-The Manager discovers and registers middleware automatically by scanning the `src/middlewares/` directory. The process mirrors service discovery:
+The Manager discovers and registers middleware automatically by scanning the `singularity/middleware/` directory. The process mirrors service discovery:
 
 <Steps>
-1. **Scan directory** -- The Manager lists all `.py` files in `src/middlewares/`, skipping files starting with `__`.
+1. **Scan directory** -- The Manager lists all `.py` files in `singularity/middleware/`, skipping files starting with `__`.
 
 2. **Import module** -- Each file is imported dynamically using `importlib.import_module()`.
 
@@ -60,7 +60,7 @@ The Manager discovers and registers middleware automatically by scanning the `sr
 5. **Register** -- The middleware is added to the FastAPI application via `app.add_middleware()`.
 </Steps>
 
-Here is the relevant code from `src/services/__base/manager.py`:
+Here is the relevant code from `singularity/core/manager.py`:
 
 ```python
 def register_middlewares(self) -> None:
@@ -82,7 +82,7 @@ def register_middlewares(self) -> None:
 ```
 
 <Aside type="tip">
-  To add a new middleware, create a Python file in `src/middlewares/` containing a class named `Middleware` that inherits from `BaseHTTPMiddleware`. It will be picked up automatically on the next server restart.
+  To add a new middleware, create a Python file in `singularity/middleware/` containing a class named `Middleware` that inherits from `BaseHTTPMiddleware`. It will be picked up automatically on the next server restart.
 </Aside>
 
 ---
@@ -91,10 +91,10 @@ def register_middlewares(self) -> None:
 
 ### Rate Limiter
 
-The rate limiter in `src/middlewares/ratelimit.py` implements a sliding-window algorithm that tracks request timestamps per client IP:
+The rate limiter in `singularity/middleware/ratelimit.py` implements a sliding-window algorithm that tracks request timestamps per client IP:
 
 ```python
-# src/middlewares/ratelimit.py
+# singularity/middleware/ratelimit.py
 from starlette.middleware.base import BaseHTTPMiddleware
 
 class Middleware(BaseHTTPMiddleware):
@@ -141,10 +141,10 @@ class Middleware(BaseHTTPMiddleware):
 
 ### Exception Handler
 
-The exception handler middleware in `src/middlewares/exceptions.py` catches unhandled exceptions and returns structured error responses. It uses the `Acquire` container to access the logger:
+The exception handler middleware in `singularity/middleware/exceptions.py` catches unhandled exceptions and returns structured error responses. It uses the `Acquire` container to access the logger:
 
 ```python
-# src/middlewares/exceptions.py
+# singularity/middleware/exceptions.py
 class Middleware(BaseHTTPMiddleware):
     def __init__(self, app, acquire: Acquire):
         super().__init__(app)
@@ -190,10 +190,10 @@ Key behavior differences by environment:
 
 ## Writing Custom Middleware
 
-To add your own middleware, create a file in `src/middlewares/` with a class named `Middleware`. Here is a complete example of a request timing middleware:
+To add your own middleware, create a file in `singularity/middleware/` with a class named `Middleware`. Here is a complete example of a request timing middleware:
 
 ```python
-# src/middlewares/timing.py
+# singularity/middleware/timing.py
 import time
 
 from fastapi import Request, Response
@@ -216,9 +216,9 @@ class Middleware(BaseHTTPMiddleware):
 If your middleware needs access to shared resources (database, settings, logger), accept `acquire` in `__init__`:
 
 ```python
-# src/middlewares/audit_log.py
+# singularity/middleware/audit_log.py
 from starlette.middleware.base import BaseHTTPMiddleware
-from services.__base.acquire import Acquire
+from singularity.core.acquire import Acquire
 
 
 class Middleware(BaseHTTPMiddleware):
@@ -250,10 +250,10 @@ class Middleware(BaseHTTPMiddleware):
 
 ## CORS Configuration
 
-Cross-Origin Resource Sharing (CORS) is configured directly in `src/app.py` as the first middleware layer, before auto-discovered middleware:
+Cross-Origin Resource Sharing (CORS) is configured directly in `app.py` as the first middleware layer, before auto-discovered middleware:
 
 ```python
-# src/app.py
+# app.py
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(lifespan=lifespan)
@@ -285,16 +285,16 @@ app.add_middleware(
 
 ## JWT Authentication
 
-The `JWTBearer` class in `src/dependencies/security.py` provides token-based authentication for both HTTP and WebSocket endpoints. It extends FastAPI's `HTTPBearer` scheme.
+The `JWTBearer` class in `singularity/security/security.py` provides token-based authentication for both HTTP and WebSocket endpoints. It extends FastAPI's `HTTPBearer` scheme.
 
 ### How JWTBearer Works
 
 ```python
-# src/dependencies/security.py
+# singularity/security/security.py
 import jwt
 from fastapi import HTTPException, Request, WebSocket
 from fastapi.security import HTTPBearer
-from config.settings import settings
+from singularity.config import settings
 
 
 class JWTBearer(HTTPBearer):
@@ -342,7 +342,7 @@ Use `JWTBearer` as a FastAPI dependency on routes that require authentication:
 
 ```python
 from fastapi import Depends
-from dependencies.security import JWTBearer
+from singularity.security.jwt import JWTBearer
 
 # Option 1: Require auth, access token payload
 @router.get("/profile")
@@ -365,8 +365,8 @@ async def get_settings():
 Services can declare a `blacklist` attribute to control which RPC callers are blocked. Combined with `JWTBearer`, you can protect both HTTP and RPC access:
 
 ```python
-from services.__base import Service
-from dependencies.security import JWTBearer
+from singularity.core import Service
+from singularity.security.jwt import JWTBearer
 from fastapi import Depends
 
 class AdminService(Service):
@@ -407,8 +407,8 @@ The `JWTBearer` class detects whether it is being called with a `Request` or `We
 ### Example: Authenticated WebSocket Endpoint
 
 ```python
-from services.__base import Service
-from dependencies.security import JWTBearer
+from singularity.core import Service
+from singularity.security.jwt import JWTBearer
 from fastapi import Depends, WebSocket
 
 class EventsService(Service):

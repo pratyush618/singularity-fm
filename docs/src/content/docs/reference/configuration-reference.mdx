@@ -18,7 +18,7 @@ Singularity uses [Pydantic Settings](https://docs.pydantic.dev/latest/concepts/p
 The `Settings` class inherits from `pydantic_settings.BaseSettings`. A module-level singleton `settings` is created at import time and shared across the entire application.
 
 ```python
-from config.settings import settings
+from singularity.config import settings
 
 # Access any field
 db_url = settings.database_url
@@ -64,7 +64,7 @@ The default values for `database_url`, `celery_broker_url`, and `jwt_secret` are
 
 ### Adding Custom Settings
 
-Extend the `Settings` class in `src/config/settings.py` to add your own fields:
+Extend the `Settings` class in `singularity/config.py` to add your own fields:
 
 ```python
 class Settings(BaseSettings):
@@ -86,7 +86,7 @@ All custom fields automatically support environment variable loading. The env va
 
 `common.q`
 
-Celery is configured in `src/common/q.py`. The configuration is applied via `celery_app.conf.update()`.
+Celery is configured in `singularity/common/q.py`. The configuration is applied via `celery_app.conf.update()`.
 
 ### Configuration Keys
 
@@ -111,7 +111,7 @@ Celery is configured in `src/common/q.py`. The configuration is applied via `cel
 />
 
 <Aside type="tip">
-The `tasks worker` CLI command lets you override `worker_pool` (`--pool`) and `worker_concurrency` (`--concurrency`) at runtime without changing the configuration file.
+The `singularity tasks worker` CLI command lets you override `worker_pool` (`--pool`) and `worker_concurrency` (`--concurrency`) at runtime without changing the configuration file.
 </Aside>
 
 ---
@@ -164,7 +164,7 @@ sync_session = sessionmaker[Session](sync_engine, class_=Session, expire_on_comm
 The `get_db()` async generator is available as a FastAPI dependency for direct use in route handlers:
 
 ```python
-from database import get_db
+from singularity.db import get_db
 
 @router.get("/users")
 async def list_users(db: AsyncSession = Depends(get_db)):
@@ -198,7 +198,7 @@ Singularity uses [Loguru](https://github.com/Delgan/loguru) for structured loggi
 ### Usage
 
 ```python
-from common.logger import log as logger
+from singularity.common.logger import log as logger
 
 # Structured logging
 logger.info("Task completed", task_name="send_email", duration_ms=150)

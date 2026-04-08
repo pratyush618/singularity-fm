@@ -5,7 +5,7 @@ description: Async SQLAlchemy engine configuration, connection pooling, model de
 
 import { Steps, Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Singularity uses **async SQLAlchemy** with **PostgreSQL** as its primary database. The database layer is configured in `src/database/` and provides both async sessions (for FastAPI request handling) and sync sessions (for Celery background tasks). Migrations are managed with **Alembic**, and startup scripts are tracked via a dedicated `script_run_tracker` table.
+Singularity uses **async SQLAlchemy** with **PostgreSQL** as its primary database. The database layer is configured in `singularity/db/` and provides both async sessions (for FastAPI request handling) and sync sessions (for Celery background tasks). Migrations are managed with **Alembic**, and startup scripts are tracked via a dedicated `script_run_tracker` table.
 
 ## Database Connection Flow
 
@@ -38,13 +38,13 @@ flowchart TB
 
 ## Async SQLAlchemy Setup
 
-The database configuration lives in `src/database/postgres.py`. It creates both async and sync engines from the same database URL in settings:
+The database configuration lives in `singularity/db/postgres.py`. It creates both async and sync engines from the same database URL in settings:
 
 ```python
-# src/database/postgres.py
+# singularity/db/engine.py
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import AsyncAdaptedQueuePool, QueuePool
-from config.settings import settings
+from singularity.config import settings
 
 # Async engine (for FastAPI endpoints)
 async_engine = create_async_engine(
@@ -103,7 +103,7 @@ sync_session = sessionmaker[Session](
 For FastAPI endpoints that need a database session outside the service layer (e.g., direct router dependencies), the `get_db` async generator is available:
 
 ```python
-# src/database/postgres.py
+# singularity/db/engine.py
 async def get_db():
     async with async_session() as session:
         yield session
@@ -113,7 +113,7 @@ Use it as a FastAPI dependency:
 
 ```python
 from fastapi import Depends
-from database import get_db
+from singularity.db import get_db
 
 @router.get("/direct")
 async def direct_query(db: AsyncSession = Depends(get_db)):
@@ -127,7 +127,7 @@ However, most services access the database through the `Acquire` container inste
 
 ## Model Definitions
 
-Models are defined in `src/database/models.py` using SQLAlchemy's declarative mapping. The module provides a `Base` class, utility mixins for common columns, and a `CRUD` abstract base that adds built-in create/read/update/delete methods.
+Models are defined in `singularity/db/models.py` using SQLAlchemy's declarative mapping. The module provides a `Base` class, utility mixins for common columns, and a `CRUD` abstract base that adds built-in create/read/update/delete methods.
 
 ### Base Class
 
@@ -221,7 +221,7 @@ To create a new model, inherit from `CRUD` (for full CRUD operations) or `Base` 
 ```python
 # src/services/v1/users/models.py
 from sqlalchemy import Column, String, Boolean
-from database.models import CRUD
+from singularity.db.models import CRUD
 
 class User(CRUD):
     __tablename__ = "users"
@@ -267,8 +267,8 @@ Alembic manages schema migrations for the PostgreSQL database. It tracks which m
 2. **Configure `alembic/env.py`** to use the async engine and import your models:
 
    ```python
-   from database.models import Base
-   from database.postgres import async_engine
+   from singularity.db.models import Base
+   from singularity.db.engine import async_engine
 
    target_metadata = Base.metadata
    ```
@@ -340,7 +340,7 @@ The `script_run_tracker` table stores the execution history of every managed scr
 The `BaseScript` class provides automatic tracking for every script execution:
 
 ```python
-# src/scripts/core/base_script.py
+# singularity/scripts/base_script.py
 class BaseScript(ABC):
     def __init__(
         self,
@@ -405,7 +405,7 @@ The execution flow for a managed script follows this sequence:
 
 ```python
 # src/scripts/executable/create_default_roles.py
-from scripts.core.base_script import BaseScript
+from singularity.scripts.base_script import BaseScript
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
@@ -440,28 +440,28 @@ class CreateDefaultRoles(BaseScript):
 
 ```bash
 # List all discovered scripts
-uv run scripts list --detailed
+singularity scripts list --detailed
 
 # Run a specific script
-uv run scripts run create_default_roles
+singularity scripts run create_default_roles
 
 # Force re-run even if already executed
-uv run scripts run create_default_roles --force
+singularity scripts run create_default_roles --force
 
 # Check script status
-uv run scripts run create_default_roles status
+singularity scripts run create_default_roles status
 
 # Rollback a script
-uv run scripts run create_default_roles rollback
+singularity scripts run create_default_roles rollback
 
 # View execution history
-uv run scripts history
+singularity scripts history
 
 # Populate missing content hashes (after migration to hash tracking)
-uv run scripts sync-hashes
+singularity scripts sync-hashes
 
 # Run all auto-run scripts (same as app startup)
-uv run scripts startup
+singularity scripts startup
 ```
 
 ---
@@ -472,7 +472,7 @@ Services access the database through the `Acquire` container's `db_session` attr
 
 ```python
 # src/services/v1/users/service.py
-from services.__base import Service
+from singularity.core import Service
 from sqlalchemy.future import select
 
 class UsersService(Service):
