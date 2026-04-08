@@ -1,0 +1,87 @@
+"""Singularity — convention-based FastAPI microservices framework."""
+
+__version__ = "0.1.0"
+
+# App
+from singularity.app import Singularity
+
+# Config
+from singularity.config import Settings as SingularitySettings, get_settings, configure
+
+# Core
+from singularity.core.acquire import Acquire
+from singularity.core.hooks import HookContext
+from singularity.core.webhook import BaseWebhook
+
+# RPC
+from singularity.rpc import get_registry
+from singularity.rpc.client import rpc
+
+# Common
+from singularity.common.logger import log, logger
+from singularity.common.cache import Cache, CacheInterface
+from singularity.common.error import (
+  BaseCustomError,
+  DatabaseError,
+  NotFoundError,
+  AuthenticationError,
+  ValidationCustomError,
+)
+
+__all__ = [
+  # App
+  "Singularity",
+  # Config
+  "SingularitySettings",
+  "get_settings",
+  "configure",
+  # Core
+  "Acquire",
+  "HookContext",
+  "BaseWebhook",
+  # RPC
+  "get_registry",
+  "rpc",
+  # Common
+  "log",
+  "logger",
+  "Cache",
+  "CacheInterface",
+  "BaseCustomError",
+  "DatabaseError",
+  "NotFoundError",
+  "AuthenticationError",
+  "ValidationCustomError",
+]
+
+# Optional imports — available only when extras are installed
+
+
+def __getattr__(name: str):
+  """Lazy imports for optional extras."""
+  if name in ("Base", "CRUD", "get_async_session", "get_db"):
+    from singularity.db import models as _m, engine as _e
+
+    _map = {"Base": _m.Base, "CRUD": _m.CRUD, "get_async_session": _e.get_async_session, "get_db": _e.get_db}
+    return _map[name]
+  if name == "task":
+    from singularity.tasks.base_task import task
+
+    return task
+  if name == "TaskRunner":
+    from singularity.tasks.runner import TaskRunner
+
+    return TaskRunner
+  if name == "BaseScript":
+    from singularity.scripts.base_script import BaseScript
+
+    return BaseScript
+  if name == "JWTBearer":
+    from singularity.security.jwt import JWTBearer
+
+    return JWTBearer
+  if name == "Microservice":
+    from singularity.microservices.microservice import Microservice
+
+    return Microservice
+  raise AttributeError(f"module 'singularity' has no attribute {name!r}")
