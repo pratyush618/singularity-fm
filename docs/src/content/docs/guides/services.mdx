@@ -70,26 +70,26 @@ stateDiagram-v2
 
 ### Via the CLI (Recommended)
 
-The `services create` command scaffolds a new service with the correct directory structure, `__init__.py` files, and a populated `service.py`. It supports four base templates and four composable mixins.
+The `singularity create` command scaffolds a new service with the correct directory structure, `__init__.py` files, and a populated `service.py`. It supports four base templates and four composable mixins.
 
 ```bash
 # Basic CRUD service
-services create v1/users
+singularity generate service v1/users
 
 # With a description
-services create v1/users -d "User management and profiles"
+singularity generate service v1/users -d "User management and profiles"
 
 # Minimal read-only service
-services create v1/health --template minimal
+singularity generate service v1/health --template minimal
 
 # Webhook receiver
-services create v1/stripe --template webhook
+singularity generate service v1/stripe --template webhook
 
 # Service with RPC + database access
-services create v1/payments --template crud --rpc --db
+singularity generate service v1/payments --template crud --rpc --db
 
 # Service with WebSocket + auth
-services create v1/chat --template minimal --websocket --auth
+singularity generate service v1/chat --template minimal --websocket --auth
 ```
 
 ### Manually
@@ -114,7 +114,7 @@ Templates define the starting shape of a service. Each template pre-configures w
       description: "Full CRUD with Acquire injection. Best for data-driven services.",
       code: `"""User management and profiles"""
 
-from services.__base.acquire import Acquire
+from singularity.core.acquire import Acquire
 
 
 class UsersService:
@@ -171,8 +171,8 @@ class CustomService:
       description: "BaseWebhook subclass with signature verification and event routing.",
       code: `"""Stripe webhook receiver"""
 
-from services.__base.webhook import BaseWebhook
-from services.__base.acquire import Acquire
+from singularity.core.webhook import BaseWebhook
+from singularity.core.acquire import Acquire
 
 
 class StripeService(BaseWebhook):
@@ -214,7 +214,7 @@ Mixins are composable flags that layer additional functionality on top of any ba
 
 ```bash
 # Combine multiple mixins
-services create v1/orders --template crud --rpc --db --auth
+singularity generate service v1/orders --template crud --rpc --db --auth
 ```
 
 The generated code when combining `--rpc`, `--auth`, and `--db`:
@@ -223,8 +223,8 @@ The generated code when combining `--rpc`, `--auth`, and `--db`:
 """Order processing service"""
 
 from fastapi import Depends
-from dependencies import JWTBearer
-from services.__base.acquire import Acquire
+from singularity.security import JWTBearer
+from singularity.core.acquire import Acquire
 
 
 class OrdersService:
@@ -368,7 +368,7 @@ The Manager wraps WebSocket handlers with error handling that logs exceptions an
 Any service can participate in the inter-service RPC mesh by setting `rpc_exposed = True`. This registers the service in the `RPCRegistry`, making its methods callable from other services via `rpc("caller").target.method()`.
 
 ```python
-from microservices.__base.rpc import rpc
+from singularity.rpc import rpc
 
 class PaymentsService:
   """Payment processing service."""
@@ -411,7 +411,7 @@ class OrdersService:
 Services support per-method `before`/`after`/`error` hooks for composable interception -- authentication, validation, logging, error recovery, and more. Hooks are declared as a class attribute and run around service method calls with zero overhead for services that don't use them.
 
 ```python
-from services.__base.hooks import HookContext
+from singularity.core.hooks import HookContext
 
 async def authenticate(ctx: HookContext):
     if not ctx.kwargs.get("token"):
@@ -540,7 +540,7 @@ This outputs the generated file content to the terminal so you can review it bef
 
 ### Dependency Graph
 
-The `services graph` command visualizes how services depend on each other through RPC calls and remote microservice connections:
+The `singularity services graph` command visualizes how services depend on each other through RPC calls and remote microservice connections:
 
 ```bash
 # Print ASCII dependency graph
@@ -589,9 +589,9 @@ Here is a full-featured service that combines CRUD operations, custom routes, We
 """Order management service with payment integration."""
 
 from fastapi import WebSocket, Depends
-from dependencies import JWTBearer
-from services.__base.acquire import Acquire
-from microservices.__base.rpc import rpc
+from singularity.security import JWTBearer
+from singularity.core.acquire import Acquire
+from singularity.rpc import rpc
 
 
 class OrdersService:
@@ -665,16 +665,16 @@ class OrdersService:
 Scaffold an equivalent starting point with:
 
 ```bash
-services create v1/orders -d "Order management" --template crud --rpc --websocket --auth --db
+singularity generate service v1/orders -d "Order management" --template crud --rpc --websocket --auth --db
 ```
 
 ## What Happens at Startup
 
-When you run `uv run python src/app.py --dev`, the following sequence occurs:
+When you run `uv run python app.py --dev`, the following sequence occurs:
 
 <Steps>
 1. `Manager(app)` is created with a reference to the FastAPI application and an `Acquire` instance.
-2. `manager.register_middlewares()` scans `src/middlewares/` and registers any middleware classes found.
+2. `manager.register_middlewares()` scans `singularity/middleware/` and registers any middleware classes found.
 3. `manager.register_services()` recursively discovers all services, registers HTTP routes, and collects RPC-exposed services.
 4. `_init_rpc()` registers all collected RPC services in the `RPCRegistry` and generates the RPC spec.
 5. FastAPI's lifespan fires `manager.startup()`:

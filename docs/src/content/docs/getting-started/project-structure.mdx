@@ -1,327 +1,139 @@
 ---
 title: Project Structure
-description: Annotated directory tree, module import conventions, and how pyproject.toml entry points map to the CLI tools in Singularity.
+description: How a Singularity project is organized and how the framework discovers your services, tasks, and middleware.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 
-## Directory Tree
+## Your Project
 
-The entire application lives under `src/`. Each top-level directory is a self-contained Python package with a clear responsibility. The project root contains configuration files (`pyproject.toml`, `.env`) and the `docs/` site you are reading now.
+After running `singularity new my-project`, you get:
 
 ```
-singularity-fm/
-├── pyproject.toml              # Project metadata, dependencies, CLI entry points
-├── .env                        # Environment variables (not committed)
-├── .env.example                # Template for .env
-├── docs/                       # Starlight documentation site
-└── src/                        # Python source root
-    ├── app.py                  # Application entry point (FastAPI + argparse)
-    │
-    ├── cli/                    # CLI entry points (Click-based)
-    │   ├── scripts.py          # `scripts` command -- manage database scripts
-    │   ├── services.py         # `services` command -- manage services
-    │   └── tasks.py            # `tasks` command -- manage background tasks
-    │
-    ├── config/                 # Environment and application settings
-    │   ├── __init__.py         # Re-exports the settings singleton
-    │   └── settings.py         # Pydantic Settings class + .env loading
-    │
-    ├── common/                 # Shared utilities used across the project
-    │   ├── cache.py            # Cache abstraction
-    │   ├── error.py            # Shared error types
-    │   ├── logger.py           # Loguru configuration (per-environment)
-    │   ├── q.py                # Queue utilities
-    │   └── websocket.py        # WebSocket manager (connect, broadcast, Pub/Sub)
-    │
-    ├── database/               # Database layer
-    │   ├── models.py           # SQLAlchemy declarative base and shared models
-    │   └── postgres.py         # Async engine, session factory, connection pool
-    │
-    ├── dependencies/           # FastAPI dependency injection helpers
-    │   └── security.py         # JWTBearer and authentication dependencies
-    │
-    ├── libs/                   # Library utilities
-    │   └── response.py         # Standardized API response helpers
-    │
-    ├── middlewares/             # Auto-discovered ASGI middleware
-    │   ├── exceptions.py       # Global exception handler middleware
-    │   └── ratelimit.py        # Rate limiting middleware
-    │
-    ├── microservices/           # Microservice and RPC layer
-    │   └── __base/
-    │       ├── microservice.py # Microservice descriptor for remote services
-    │       └── rpc/            # RPC subsystem (multi-file package)
-    │           ├── __init__.py # Public API: rpc(), get_registry(), exceptions
-    │           ├── client.py   # HTTP client for remote RPC calls
-    │           ├── exceptions.py # RPCError hierarchy
-    │           ├── models.py   # MethodMeta, LocalServiceEntry, RemoteServiceEntry
-    │           ├── proxy.py    # RPCProxy and ServiceProxy (attribute-based dispatch)
-    │           └── registry.py # RPCRegistry (register, discover, heartbeat)
-    │
-    ├── models/                 # Domain model definitions (SQLAlchemy ORM)
-    │
-    ├── schemas/                # Pydantic request/response schemas
-    │
-    ├── services/               # Business logic modules (auto-discovered)
-    │   ├── __base/             # Service framework internals
-    │   │   ├── acquire.py      # Acquire DI container
-    │   │   ├── discovery.py    # Service discovery and introspection
-    │   │   ├── generator.py    # Service scaffolding (templates + mixins)
-    │   │   ├── manager.py      # Service Manager (registration, lifecycle)
-    │   │   └── webhook.py      # BaseWebhook class
-    │   ├── ws/                 # Built-in WebSocket service
-    │   │   └── service.py
-    │   └── <your_service>/     # Your service directories go here
-    │       └── service.py
-    │
-    ├── scripts/                # Database scripts (migrations, patches, seeds)
-    │   ├── core/               # Script framework internals
-    │   │   ├── base_script.py  # BaseScript class
-    │   │   ├── create_script.py# Script scaffolding
-    │   │   ├── example_script.py
-    │   │   └── script_runner.py# Execution engine with locking
-    │   └── executables/        # Your script definitions go here
-    │
-    ├── tasks/                  # Background task system
-    │   ├── __init__.py         # Public API: @task decorator, TaskRunner
-    │   ├── core/               # Task framework internals
-    │   │   ├── base_task.py    # @task decorator and TaskWrapper
-    │   │   ├── create_task.py  # Task scaffolding
-    │   │   ├── runner.py       # TaskRunner (discovery, submission, management)
-    │   │   └── notifications/  # Notification channel implementations
-    │   │       ├── callback_channel.py
-    │   │       ├── log_channel.py
-    │   │       ├── webhook_channel.py
-    │   │       └── websocket_channel.py
-    │   └── executable/         # Your task definitions go here
-    │       └── example_task.py
-    │
-    └── utils/                  # General-purpose helpers
-        ├── auth_util.py        # JWT token creation and validation
-        └── __load_modules.py   # Dynamic module loader for auto-discovery
+my-project/
+├── app.py              # Entry point (4 lines)
+├── settings.py         # Your settings (extends SingularitySettings)
+├── .env                # Environment variables
+├── services/           # Your services (auto-discovered)
+│   └── users/
+│       └── service.py
+├── tasks/
+│   └── executable/     # Your background tasks
+├── models/             # SQLAlchemy models
+├── schemas/            # Pydantic schemas
+├── middlewares/         # Custom middleware (auto-discovered)
+└── tests/
 ```
+
+### `app.py`
+
+```python
+from singularity import Singularity
+from settings import Settings
+
+app = Singularity(settings=Settings())
+```
+
+The `Singularity` class handles everything: creates the FastAPI app, discovers your services, registers routes, sets up middleware, initializes the RPC registry, and manages the application lifecycle.
+
+### `settings.py`
+
+```python
+from singularity import SingularitySettings
+
+class Settings(SingularitySettings):
+    stripe_api_key: str = ""
+```
+
+Extends the framework's base settings. All fields are loaded from environment variables and `.env` automatically via Pydantic.
 
 ---
 
-## Key Files Explained
+## How Discovery Works
 
-### `src/app.py` -- Application Entry Point
+The framework scans your project directories at startup:
 
-This is the main module. It creates the FastAPI application, wires up CORS middleware, instantiates the `Manager`, registers middlewares and services, defines the RPC spec endpoint, and provides the `main()` function with CLI argument parsing for dev/production modes.
+- **`services/`** — Every directory containing a `service.py` with a class ending in `Service` becomes an API endpoint at `/api/{directory_name}`
+- **`middlewares/`** — Every `.py` file containing a `Middleware` class is registered as ASGI middleware
+- **`tasks/executable/`** — Every `.py` file with a `@task` decorator is registered as a background task
 
-### `src/services/__base/manager.py` -- Service Manager
-
-The Manager is the orchestrator. It scans `src/services/` recursively, discovers service classes, instantiates them with the `Acquire` container, and registers their routes on the FastAPI app. It also initializes the RPC registry and handles the application lifespan (startup/shutdown).
-
-### `src/services/__base/acquire.py` -- Dependency Injection Container
-
-The `Acquire` class is a plain container that holds references to shared resources: the async database session, settings, task runner, WebSocket manager, cache, and any other dependencies. Every service receives an `Acquire` instance in its constructor.
-
-### `src/microservices/__base/rpc/registry.py` -- RPC Registry
-
-The RPC Registry maintains a mapping of service names to their callable methods. It handles publishing service specs to Redis, discovering remote services, and running the heartbeat loop.
+No manual registration needed. Drop files in the right place and they are discovered.
 
 ---
 
-## Module Import Conventions
+## Framework Package
 
-The `src/` directory is the Python path root. All imports are relative to `src/`, which means you import packages by their top-level directory name -- not with a `src.` prefix.
+The `singularity` package (installed via `pip install singularity-fm`) contains:
+
+| Module | Purpose |
+|---|---|
+| `singularity.core` | Manager, Acquire, hooks, discovery, generator, webhook |
+| `singularity.rpc` | RPC registry, proxy, client, service discovery |
+| `singularity.microservices` | Remote microservice descriptor |
+| `singularity.common` | Logger, cache, error, WebSocket, Celery |
+| `singularity.db` | SQLAlchemy engine factories, CRUD mixin |
+| `singularity.security` | JWT bearer, auth utilities |
+| `singularity.middleware` | Exception handler, rate limiter |
+| `singularity.tasks` | `@task` decorator, TaskRunner, notifications |
+| `singularity.scripts` | BaseScript, ScriptRunner |
+| `singularity.testing` | ServiceTestClient, TestAcquire, mocks |
+| `singularity.cli` | CLI commands (new, generate, dev) |
+
+---
+
+## Import Conventions
 
 <Tabs>
-  <TabItem label="Service Imports">
+  <TabItem label="Services">
     ```python
-    # Import the base Service class
-    from services.__base import Service
-
-    # Import the Acquire container
-    from services.__base.acquire import Acquire
-
-    # Import service discovery utilities
-    from services.__base.discovery import ServiceDiscovery
+    from singularity.core.acquire import Acquire
+    from singularity.core.hooks import HookContext
+    from singularity.core.webhook import BaseWebhook
     ```
   </TabItem>
-  <TabItem label="RPC Imports">
+  <TabItem label="RPC">
     ```python
-    # Import the rpc caller function
-    from microservices.__base.rpc import rpc
-
-    # Import the RPC registry
-    from microservices.__base.rpc import get_registry
-
-    # Import exception types
-    from microservices.__base.rpc.exceptions import (
-        RPCServiceNotFound,
-        RPCAccessDenied,
-        RPCMethodNotFound,
-    )
-
-    # Import the remote Microservice descriptor
-    from microservices.__base.microservice import Microservice
+    from singularity.rpc import rpc, get_registry
+    from singularity.rpc.proxy import RemoteServiceDescriptor
+    from singularity.rpc.exceptions import RPCServiceNotFound, RPCAccessDenied
     ```
   </TabItem>
-  <TabItem label="Config / Common">
+  <TabItem label="Tasks">
     ```python
-    # Import the settings singleton
-    from config.settings import settings
-    # or
-    from config import settings
-
-    # Import the logger
-    from common.logger import log
-
-    # Import the WebSocket manager
-    from common.websocket import WebSocketManager
+    from singularity.tasks import task, TaskRunner
+    from singularity.scripts.base_script import BaseScript
     ```
   </TabItem>
-  <TabItem label="Tasks / Scripts">
+  <TabItem label="Common">
     ```python
-    # Import the task decorator
-    from tasks import task
-
-    # Import the base script class
-    from scripts.core.base_script import BaseScript
+    from singularity.config import get_settings
+    from singularity.common.logger import log
+    from singularity.common.cache import Cache, CacheInterface
+    from singularity.common.error import NotFoundError, BaseCustomError
     ```
   </TabItem>
 </Tabs>
 
-:::note
-The `src/` prefix is never used in import statements. This is configured via `--pythonpath src` in the Gunicorn command and via `pythonpath = ["src"]` in `pyproject.toml` for pytest.
-:::
-
 ---
 
-## Module Dependency Graph
-
-The following diagram shows how the main modules depend on each other at the import level. Solid arrows indicate direct imports; dashed arrows indicate runtime interactions (e.g., auto-discovery scanning).
-
-```mermaid
----
-config:
-  theme: dark
-  themeVariables:
-    primaryColor: '#1f1f1f'
-    edgeLabelBackground: '#1f1f1f'
-    mainBkg: '#121212'
-    lineColor: '#e0e0e0'
-  layout: elk
----
-graph TD
-    subgraph EntryPoints ["Entry Points"]
-        App["app.py"]
-        CLIServices["cli/services.py"]
-        CLITasks["cli/tasks.py"]
-        CLIScripts["cli/scripts.py"]
-    end
-
-    subgraph Core ["Service Framework"]
-        Manager["services.__base.manager"]
-        Acquire["services.__base.acquire"]
-        Discovery["services.__base.discovery"]
-        Generator["services.__base.generator"]
-        Webhook["services.__base.webhook"]
-    end
-
-    subgraph RPCLayer ["RPC Layer"]
-        Registry["rpc.registry"]
-        Proxy["rpc.proxy"]
-        Client["rpc.client"]
-        Models["rpc.models"]
-    end
-
-    subgraph Infra ["Infrastructure"]
-        Config["config.settings"]
-        Logger["common.logger"]
-        DB["database.postgres"]
-        Middlewares["middlewares/"]
-    end
-    App -->|creates| Manager
-    App -->|imports| Registry
-    App -->|mounts| Middlewares
-    Manager -->|instantiates| Acquire
-    Manager -->|uses| Discovery
-    Manager -.->|scans| Services["services/*"]
-    Manager -.->|scans| Middlewares
-    CLIServices -->|uses| Discovery
-    CLIServices -->|uses| Generator
-    CLITasks -->|uses| TaskRunner["tasks.core.runner"]
-    CLIScripts -->|uses| ScriptRunner["scripts.core.script_runner"]
-    Registry -->|creates| Models
-    Proxy -->|queries| Registry
-    Proxy -->|calls| Client
-    Client -->|HTTP| RemoteMS(["Remote Microservice"])
-    Manager -->|reads| Config
-    Logger -->|reads| Config
-    DB -->|reads| Config
-    Acquire -->|holds| DB
-    Acquire -->|holds| Config
-    classDef entry fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px;
-    classDef core fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px;
-    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px;
-    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px;
-    classDef external fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px;
-
-    class App,CLIServices,CLITasks,CLIScripts entry;
-    class Manager,Acquire,Discovery,Generator,Webhook core;
-    class Registry,Proxy,Client,Models rpc;
-    class Config,Logger,DB,Middlewares infra;
-    class RemoteMS,Services,TaskRunner,ScriptRunner external;
-
-    linkStyle default stroke:#cfd8dc,stroke-width:2px,fill:none;
-```
-
----
-
-## pyproject.toml Entry Points
-
-The `[project.scripts]` section in `pyproject.toml` maps CLI command names to Python functions. After running `uv sync`, these commands become available in the virtual environment:
+## CLI Commands
 
 ```toml
+# pyproject.toml (in the singularity-fm package)
 [project.scripts]
-scripts  = "cli.scripts:main"
-tasks    = "cli.tasks:main"
-services = "cli.services:main"
+singularity = "singularity.cli:cli"
 ```
 
-Each entry follows the format `"module.path:function"`:
-
-| Command | Module | Function | Description |
-|---|---|---|---|
-| `services` | `cli.services` | `main()` | Service management: list, create, delete, enable, validate, graph |
-| `tasks` | `cli.tasks` | `main()` | Task management: list, run, worker, serve, status |
-| `scripts` | `cli.scripts` | `main()` | Script management: create, run, rollback, history, sync-hashes |
-
-These modules live in `src/cli/` and use **Click** for argument parsing. Because `src/` is declared as a package root via `[tool.hatch.build.targets.wheel]`, the `cli` package resolves correctly when installed.
-
-### Build Configuration
-
-The `[tool.hatch.build.targets.wheel]` section tells the build backend (hatchling) which directories under `src/` to include in the wheel:
-
-```toml
-[tool.hatch.build.targets.wheel]
-packages = [
-    "src/cli",
-    "src/common",
-    "src/config",
-    "src/database",
-    "src/dependencies",
-    "src/libs",
-    "src/middlewares",
-    "src/microservices",
-    "src/models",
-    "src/schemas",
-    "src/scripts",
-    "src/services",
-    "src/tasks",
-    "src/utils",
-]
-```
-
-This ensures that every package is available as a top-level import (e.g., `import services`, `import tasks`) without a `src.` prefix, both during development and when the project is installed as a wheel.
+| Command | Purpose |
+|---|---|
+| `singularity new <name>` | Scaffold a new project |
+| `singularity dev` | Start dev server with hot reload |
+| `singularity generate service <name>` | Generate service boilerplate |
+| `singularity generate task <name>` | Generate task boilerplate |
 
 ---
 
 ## Next Steps
 
 - [Configuration](/getting-started/configuration/) -- Understand the settings system and environment variables
-- [Installation](/getting-started/installation/) -- Set up and run the project
+- [Services](/guides/services/) -- Build your first service

@@ -76,13 +76,13 @@ Create a new service with boilerplate code.
 | `--overwrite` | `-i` | flag | `false` | Overwrite existing service if it exists |
 
 ```bash
-services create users
-services create users -d "User management service"
-services create v1/auth --template minimal --auth
-services create billing --rpc --methods get,post
-services create chat --websocket
-services create stripe_hooks --template webhook
-services create v1/github_hooks --template webhook --db
+singularity generate service users
+singularity generate service users -d "User management service"
+singularity generate service v1/auth --template minimal --auth
+singularity generate service billing --rpc --methods get,post
+singularity generate service chat --websocket
+singularity generate service stripe_hooks --template webhook
+singularity generate service v1/github_hooks --template webhook --db
 ```
 
 ### services delete
@@ -214,8 +214,8 @@ Create a new task file with boilerplate.
 | `--overwrite` | `-i` | flag | `false` | Overwrite existing task file |
 
 ```bash
-tasks create send_email
-tasks create send_email -d "Send transactional emails"
+singularity generate task send_email
+singularity generate task send_email -d "Send transactional emails"
 ```
 
 ### tasks run
@@ -312,8 +312,8 @@ Create a new script with boilerplate code.
 | `--overwrite` | `-i` | flag | `false` | Overwrite existing script if it exists |
 
 ```bash
-scripts create seed_data -d "Seed initial data"
-scripts create add_user_roles -d "Add default user roles"
+singularity generate script seed_data -d "Seed initial data"
+singularity generate script add_user_roles -d "Add default user roles"
 ```
 
 ### scripts run
@@ -369,10 +369,10 @@ scripts startup
 
 ## app.py CLI Arguments
 
-The application entry point `src/app.py` accepts the following command-line arguments via `argparse`:
+The application entry point `app.py` accepts the following command-line arguments via `argparse`:
 
 ```bash
-uv run python src/app.py [OPTIONS]
+uv run python app.py [OPTIONS]
 ```
 
 | Argument | Type | Default | Description |
@@ -387,9 +387,9 @@ uv run python src/app.py [OPTIONS]
 ### Development Mode
 
 ```bash
-uv run python src/app.py --dev
-uv run python src/app.py --dev --port 3000
-uv run python src/app.py --dev --no-heartbeat
+uv run python app.py --dev
+uv run python app.py --dev --port 3000
+uv run python app.py --dev --no-heartbeat
 ```
 
 Uses **Uvicorn** with `reload=True`. Ideal for local development.
@@ -397,8 +397,8 @@ Uses **Uvicorn** with `reload=True`. Ideal for local development.
 ### Production Mode
 
 ```bash
-uv run python src/app.py --host 0.0.0.0 --port 8000 --workers 4
-uv run python src/app.py --workers 8 --timeout 300
+uv run python app.py --host 0.0.0.0 --port 8000 --workers 4
+uv run python app.py --workers 8 --timeout 300
 ```
 
 Uses **Gunicorn** with `UvicornWorker`, `keep-alive=10`, and `graceful-timeout=60`.

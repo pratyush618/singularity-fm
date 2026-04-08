@@ -8,7 +8,7 @@ import APIParamTable from '../../../components/APIParamTable.astro';
 import ConfigMatrix from '../../../components/ConfigMatrix.astro';
 
 This page provides structured API tables for every class in the Singularity service layer.
-All signatures are taken directly from the source code in `src/services/__base/` and `src/common/websocket.py`.
+All signatures are taken directly from the source code in `singularity/core/` and `singularity/common/websocket.py`.
 
 ---
 
@@ -35,7 +35,7 @@ The Manager is the central orchestrator. It scans for services and middlewares, 
     { name: "prefix", type: "str", description: "Base URL prefix for all services" },
     { name: "acquire", type: "Acquire", description: "The shared dependency injection container" },
     { name: "services_dir", type: "str", description: "Absolute path to the src/services/ directory" },
-    { name: "mws_dir", type: "str", description: "Absolute path to the src/middlewares/ directory" },
+    { name: "mws_dir", type: "str", description: "Absolute path to the singularity/middleware/ directory" },
     { name: "ws_routes", type: "Dict[str, Type]", description: "Registered WebSocket route endpoints" },
   ]}
 />

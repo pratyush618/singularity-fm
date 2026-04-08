@@ -28,7 +28,7 @@ All CLI errors are displayed as [Rich](https://rich.readthedocs.io/)-formatted p
 
 Manage the full lifecycle of Singularity services -- discover, create, inspect, disable, delete, validate, and visualize dependencies.
 
-### `services list`
+### `singularity services list`
 
 List all discovered services with their endpoints and RPC status.
 
@@ -103,31 +103,31 @@ services info payments
 
 ---
 
-### `services create`
+### `singularity generate service`
 
 Scaffold a new service with boilerplate code. Supports templates and mixins for common patterns.
 
 ```bash
 # Basic CRUD service
-services create users
+singularity generate service users
 
 # Nested path with description
-services create v1/users -d "User management service"
+singularity generate service v1/users -d "User management service"
 
 # Minimal template with auth
-services create v1/auth --template minimal --auth
+singularity generate service v1/auth --template minimal --auth
 
 # Webhook service with database access
-services create v1/stripe --template webhook --db
+singularity generate service v1/stripe --template webhook --db
 
 # Service with RPC and custom methods
-services create billing --rpc --methods get,post
+singularity generate service billing --rpc --methods get,post
 
 # Service with WebSocket support
-services create chat --websocket
+singularity generate service chat --websocket
 
 # Overwrite existing service
-services create users --overwrite
+singularity generate service users --overwrite
 ```
 
 **Arguments and Options:**
@@ -222,12 +222,12 @@ services validate v1/analytics --template crud --rpc --auth
     Auth: Yes
 
   Ready to create. Run:
-    services create v1/analytics --template crud --rpc --auth
+    singularity generate service v1/analytics --template crud --rpc --auth
 ```
 
 ---
 
-### `services graph`
+### `singularity services graph`
 
 Visualize the service dependency graph. Detects RPC descriptors, remote Microservice descriptors, and blacklist declarations.
 
@@ -344,7 +344,7 @@ services stubs --output ./my_stubs.py
 
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
-| `--output` | `-o` | `src/microservices/__base/rpc/stubs.py` | Output file path |
+| `--output` | `-o` | `singularity/rpc/stubs.py` | Output file path |
 
 **Example output:**
 ```python
@@ -431,7 +431,7 @@ services dashboard
 
 Manage, inspect, run, and serve background tasks powered by Celery and Redis.
 
-### `tasks list`
+### `singularity tasks list`
 
 List all discovered background tasks with their descriptions and parameter counts.
 
@@ -482,16 +482,16 @@ Task: send_email
 
 ---
 
-### `tasks create`
+### `singularity generate task`
 
-Generate a new task file with boilerplate in `src/tasks/executable/`.
+Generate a new task file with boilerplate in `tasks/executable/`.
 
 ```bash
 # Create a task with a description
-tasks create send_notification -d "Send push notifications to users"
+singularity generate task send_notification -d "Send push notifications to users"
 
 # Overwrite an existing task
-tasks create send_notification -d "Updated notification logic" --overwrite
+singularity generate task send_notification -d "Updated notification logic" --overwrite
 ```
 
 | Option | Short | Description |
@@ -548,7 +548,7 @@ States: `PENDING`, `STARTED`, `SUCCESS`, `FAILURE`, `REVOKED`.
 
 ---
 
-### `tasks worker`
+### `singularity tasks worker`
 
 Start a Celery worker instance to consume and execute tasks.
 
@@ -622,16 +622,16 @@ ID   Script Name                    Auto-run   Rerun    Deprecated   Affected Ta
 
 ---
 
-### `scripts create`
+### `singularity generate script`
 
 Generate a new script file with proper `BaseScript` boilerplate.
 
 ```bash
 # Create with a description
-scripts create add_user_roles -d "Add default user roles to the database"
+singularity generate script add_user_roles -d "Add default user roles to the database"
 
 # Overwrite an existing script
-scripts create add_user_roles -d "Updated roles" --overwrite
+singularity generate script add_user_roles -d "Updated roles" --overwrite
 ```
 
 | Option | Short | Description |
@@ -731,7 +731,7 @@ scripts startup
 |---------|-------------|
 | `scripts list` | List all discovered scripts with metadata |
 | `scripts list --simple` | Compact listing without details |
-| `scripts create <name> -d "desc"` | Generate a new script with boilerplate |
+| `singularity generate script <name> -d "desc"` | Generate a new script with boilerplate |
 | `scripts run <name\|id>` | Execute a script |
 | `scripts run <name\|id> rollback` | Roll back a script |
 | `scripts run <name\|id> status` | Check script execution status |
@@ -758,5 +758,5 @@ services = "cli.services:main"
 After running `uv sync`, these commands are available directly in your shell without a `python -m` prefix. The `src` directory is included in `pythonpath` via the hatch build configuration, so all internal imports (e.g., `services.__base.discovery`, `tasks.core.runner`) resolve correctly.
 
 <Aside type="tip">
-  If you are running commands outside of the installed package (e.g., during development), use `uv run services list` to ensure the correct Python path and virtual environment are used.
+  If you are running commands outside of the installed package (e.g., during development), use `singularity services list` to ensure the correct Python path and virtual environment are used.
 </Aside>

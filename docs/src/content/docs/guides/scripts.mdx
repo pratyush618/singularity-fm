@@ -102,8 +102,8 @@ A script that creates default product records in the database. It runs automatic
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from scripts.core.base_script import BaseScript
-from common.logger import log as logger
+from singularity.scripts.base_script import BaseScript
+from singularity.common.logger import log as logger
 
 
 class CreateStripeProductsScript(BaseScript):
@@ -162,8 +162,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from scripts.core.base_script import BaseScript
-from common.logger import log as logger
+from singularity.scripts.base_script import BaseScript
+from singularity.common.logger import log as logger
 
 
 class CleanupOrphanedRecordsScript(BaseScript):
@@ -263,7 +263,7 @@ The runner uses this table for intelligent re-execution:
 When running with multiple Gunicorn or Uvicorn workers, only one worker should execute startup scripts. The `run_startup_scripts()` function uses a **PostgreSQL advisory lock** to coordinate:
 
 ```python
-from scripts.core.script_runner import run_startup_scripts
+from singularity.scripts.runner import run_startup_scripts
 
 # Inside your application lifespan
 async def lifespan(app):
@@ -285,10 +285,10 @@ Generate a new script with proper boilerplate using the `create` command:
 
 ```bash
 # Create a script with a description
-scripts create add_user_roles -d "Add default user roles to the database"
+singularity generate script add_user_roles -d "Add default user roles to the database"
 
 # Create and overwrite an existing script
-scripts create add_user_roles -d "Updated roles" --overwrite
+singularity generate script add_user_roles -d "Updated roles" --overwrite
 ```
 
 The generated file includes `BaseScript` inheritance, `execute()`, `rollback()`, and `verify()` stubs, path setup, and a CLI entry point.
@@ -337,7 +337,7 @@ scripts startup
 | Command | Description |
 |---------|-------------|
 | `scripts list` | List all discovered scripts with auto-run status, affected tables, and descriptions |
-| `scripts create <name>` | Generate a new script file with boilerplate |
+| `singularity generate script <name>` | Generate a new script file with boilerplate |
 | `scripts run <name\|id>` | Execute a script (default), check status, or rollback |
 | `scripts run <name> rollback` | Roll back a previously executed script |
 | `scripts run <name> status` | Check the execution status of a script |

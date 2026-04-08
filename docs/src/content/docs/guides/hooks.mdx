@@ -20,7 +20,7 @@ Singularity hooks provide three phases:
 Hooks are declared as a `hooks` class attribute on your service. Each phase maps method names (or `"all"`) to a list of async hook functions:
 
 ```python
-from services.__base.hooks import HookContext
+from singularity.core.hooks import HookContext
 
 async def authenticate(ctx: HookContext):
     """Reject unauthenticated requests."""
@@ -74,7 +74,7 @@ The `"all"` key targets every method. Method-specific hooks run after the `"all"
 Every hook function receives a `HookContext` dataclass as its sole argument:
 
 ```python
-from services.__base.hooks import HookContext
+from singularity.core.hooks import HookContext
 ```
 
 | Field | Type | Description |
@@ -259,7 +259,7 @@ Events are broadcast via `acquire.ws_manager.broadcast()`. If the service has no
 Here is a complete example combining all three features:
 
 ```python
-from services.__base.hooks import HookContext
+from singularity.core.hooks import HookContext
 
 async def validate_order(ctx: HookContext):
     """Ensure order data has required fields."""

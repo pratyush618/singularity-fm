@@ -5,7 +5,7 @@ description: Unit test services, mock RPC calls and microservices, verify webhoo
 
 import { Tabs, TabItem, Steps, Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Singularity includes a purpose-built testing harness in `tests/testing/` that lets you unit-test services in isolation without starting the server, connecting to a database, or running Redis. The harness provides a mock `Acquire` container, a `ServiceTestClient` that mirrors how `Manager` wires up services at runtime, mock proxies for RPC and Microservice descriptors, and a fake Starlette `Request` builder for webhook testing.
+Singularity includes a purpose-built testing harness in `singularity/testing/` that lets you unit-test services in isolation without starting the server, connecting to a database, or running Redis. The harness provides a mock `Acquire` container, a `ServiceTestClient` that mirrors how `Manager` wires up services at runtime, mock proxies for RPC and Microservice descriptors, and a fake Starlette `Request` builder for webhook testing.
 
 ---
 
@@ -348,7 +348,7 @@ The harness includes `build_webhook_request` for creating fake Starlette `Reques
 ### Testing Event Dispatch
 
 ```python
-from services.__base.webhook import BaseWebhook
+from singularity.core.webhook import BaseWebhook
 from testing import ServiceTestClient
 
 
@@ -507,7 +507,7 @@ async def test_notification_submits_task():
 ### Testing on_complete Callbacks
 
 ```python
-from tasks import task
+from singularity.tasks import task
 
 
 @task(name="test_task", notify=["callback"])

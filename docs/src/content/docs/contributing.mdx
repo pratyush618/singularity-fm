@@ -13,7 +13,7 @@ Thank you for your interest in contributing to Singularity. This guide covers th
 
 Before contributing, make sure you have:
 
-- **Python 3.14+** installed
+- **Python 3.12+** installed
 - **uv** as the package manager ([installation](https://docs.astral.sh/uv/getting-started/installation/))
 - **Redis** running locally (for Celery and RPC)
 - **PostgreSQL** running locally (for database operations)
@@ -82,7 +82,7 @@ uv run mypy .
 
 # Check a specific module
 uv run mypy src/services/
-uv run mypy src/microservices/__base/rpc/
+uv run mypy singularity/rpc/
 ```
 
 Type stubs for third-party libraries are included in the dev dependencies:
@@ -290,10 +290,10 @@ Include the following in your PR description:
 ### File Organization
 
 - Services live in `src/services/` with each service in its own directory containing a `service.py` file.
-- Tasks live in `src/tasks/executable/` as single files or directories.
+- Tasks live in `tasks/executable/` as single files or directories.
 - Scripts live in `src/scripts/executable/`.
-- CLI tools live in `src/cli/`.
-- Shared utilities go in `src/common/` or `src/utils/`.
+- CLI tools live in `singularity/cli/`.
+- Shared utilities go in `singularity/common/` or `singularity/utils/`.
 
 ### Import Style
 
@@ -301,10 +301,10 @@ Modules are imported relative to `src/` as the Python path root:
 
 ```python
 # Correct
-from services.__base.acquire import Acquire
-from config.settings import settings
-from microservices.__base.rpc import rpc
-from common.logger import log as logger
+from singularity.core.acquire import Acquire
+from singularity.config import settings
+from singularity.rpc import rpc
+from singularity.common.logger import log as logger
 
 # Incorrect (do not use src. prefix)
 from src.services.__base.acquire import Acquire

@@ -1,281 +1,236 @@
-# Singularity — Modular Python Backend Template
+# Singularity
 
-A production-ready, modular backend template built with **FastAPI**, **Celery**, **SQLAlchemy**, and **Redis**. Designed for scalability, maintainability, and developer experience.
+Convention-based FastAPI microservices framework. Structure your backend like NestJS/Moleculer, but in Python.
 
-![Status](https://img.shields.io/badge/status-active-success.svg)
 ![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
-## 📌 Features
-
-*   **Modular Service Architecture**: Logic separated into self-contained modules (`src/services/`).
-*   **CLI Tooling**: Manage services, scripts, and tasks from the command line (`services`, `scripts`, `tasks`).
-*   **Service Generator**: Scaffold new services with composable templates and mixins (`services create`).
-*   **Inter-service RPC**: Auto-discoverable RPC with blacklist enforcement, Redis-backed heartbeat, and remote HTTP calls.
-*   **Webhook Support**: Base webhook class with signature verification, event routing, and handler dispatch.
-*   **Background Tasks**: Robust, decorator-based task system with pluggable notifications (`@task`).
-*   **Dependency Injection**: Clean `Acquire` container for accessing services and components.
-*   **Real-time Updates**: Integrated WebSocket manager with Redis Pub/Sub support.
-*   **Database**: Async SQLAlchemy with migration support (Alembic).
-*   **Type Safety**: Fully typed codebase enforced by `mypy`.
-*   **Tooling**: Pre-configured `uv`, `ruff`, and `pre-commit` hooks.
-
----
-
-## 🏗️ Architecture
-
-The project follows a modular monolith structure.
-
-```mermaid
----
-config:
-  layout: dagre
-  theme: dark
-  themeVariables:
-    primaryColor: "#1f1f1f"
-    edgeLabelBackground: "#1f1f1f"
-    mainBkg: "#121212"
-    clusterBkg: "#1a1a1a"
-    clusterBorder: "#333333"
-    lineColor: "#e0e0e0"
----
-graph TD
-    %% --- TOP LAYER: EXTERNAL ACCESS ---
-    subgraph ClientLayer ["External Access"]
-        Client([Client / Browser])
-        WebhookSrc([Webhook Provider])
-    end
-
-    %% --- SIDE LAYER: CLI ---
-    CLI["CLI Tools"]
-
-    %% --- MIDDLE LAYER: APP CORE ---
-    subgraph AppCore ["Application Core"]
-        direction TB
-        API["FastAPI App"]
-        Manager["Service Manager"]
-
-        subgraph Services ["Domain Services"]
-            direction LR
-            ServiceA["User Service"]
-            MoreServices["..."]
-            ServiceB["Payment Service"]
-            WebhookSvc["Webhook Service"]
-        end
-
-        RPC["RPC Registry"]
-        Tasks["Task Runner"]
-    end
-
-    %% --- RIGHT LAYER: REMOTE ---
-    Remote([Remote Microservice])
-
-    %% --- BOTTOM LAYER: INFRASTRUCTURE ---
-    subgraph Infra ["Infrastructure"]
-        direction TB
-        DB[("PostgreSQL")]
-        Redis[("Redis")]
-        Worker["Celery Worker"]
-    end
-
-    %% --- CONNECTIONS ---
-
-    %% 1. Ingress
-    Client -->|HTTP / WebSocket| API
-    WebhookSrc -->|POST Event| API
-    API -->|Route| Manager
-
-    %% 2. CLI Management
-    CLI -.->|Manage| Manager
-
-    %% 3. Dependency Injection
-    Manager -->|Inject| ServiceA
-    Manager -.->|Any # of Services| MoreServices
-    Manager -->|Inject| ServiceB
-    Manager -->|Inject| WebhookSvc
-    Manager -->|Inject| Tasks
-
-    %% 4. Inter-service RPC
-    ServiceA <-->|RPC Call| RPC
-    ServiceB <-->|RPC Call| RPC
-    RPC -->|Heartbeat / Publish| Redis
-    RPC <-.->|HTTP Discovery| Remote
-
-    %% 5. Data Persistence
-    ServiceA -->|SQL Query| DB
-    ServiceB -->|SQL Query| DB
-
-    %% 6. Async Worker Flow
-    Tasks -->|Push Job| Redis
-    Redis -->|Consume| Worker
-    Worker -.->|Async Result| Redis
-    Redis -.->|Pub/Sub Notify| API
-
-    %% --- STYLING (Dark Mode Optimized) ---
-    %% Deep backgrounds with bright/neon borders for high contrast
-
-    classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px;
-    classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px;
-    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px;
-    classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px;
-    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px;
-    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px;
-    classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5;
-
-    class Client,WebhookSrc client;
-    class API,Manager,ServiceA,ServiceB,WebhookSvc,Tasks app;
-    class DB,Redis infra;
-    class Worker worker;
-    class RPC,Remote rpc;
-    class CLI cli;
-    class MoreServices placeholder;
-
-    %% Light grey connection lines to stand out against the dark background
-    linkStyle default stroke:#cfd8dc,stroke-width:2px,fill:none;
-```
-
-### Directory Structure
-
-```
-src/
-├── app.py                 # Application entry point
-├── cli/                   # 🔧 CLI Entry Points
-│   ├── scripts.py         # Script management CLI
-│   ├── services.py        # Service management CLI
-│   └── tasks.py           # Task management CLI
-├── config/                # Environment configuration
-├── common/                # Shared utilities (logger, websocket, etc.)
-├── database/              # DB connection & models
-├── microservices/         # 🔗 Microservice Layer
-│   └── __base/
-│       ├── microservice.py
-│       └── rpc/           # RPC module (registry, proxy, client)
-├── services/              # 🔷 Business Logic Modules
-│   ├── __base/            # DI Container (Acquire, Manager)
-│   │   ├── discovery.py   # Service discovery & introspection
-│   │   ├── generator.py   # Composable service scaffolding
-│   │   └── webhook.py     # Base webhook class
-│   ├── auth/              # Example Service
-│   └── users/             # Example Service
-├── tasks/                 # 🔶 Background Task System
-│   ├── core/              # Framework internals
-│   └── executable/        # Your Task Definitions
-└── scripts/               # Management scripts
-```
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-*   Python 3.12+
-*   Redis (running locally or via Docker)
-*   PostgreSQL (optional for simple demos)
-*   `uv` (package manager)
-
-### Installation
-
-1.  **Clone & Install Dependencies**
-    ```bash
-    git clone https://github.com/pratyush618/singularity-fm.git
-    cd singularity-fm
-    uv sync
-    ```
-
-2.  **Environment Setup**
-    Copy `.env.example` to `.env` and configure your Redis/DB URLs.
-    ```bash
-    cp .env.example .env
-    ```
-
-3.  **Run Development Server**
-    ```bash
-    uv run python src/app.py --dev
-    ```
-    *   API: `http://localhost:8000`
-    *   Docs: `http://localhost:8000/docs`
-
-    Additional flags:
-    ```bash
-    uv run python src/app.py --dev --no-heartbeat  # Disable RPC heartbeat loop
-    ```
-
----
-
-## 🛠️ Developing Services
-
-Services isolate business logic. They are automatically discovered and injected.
-
-### Using the CLI
-
-The `services` CLI provides commands to manage your services:
+## Quickstart
 
 ```bash
-services list                 # List all discovered services
-services list --detailed      # Show methods, routes, and metadata
-services list --all           # Include core/internal services
-services info <name>          # Detailed info for a specific service
-services create <name>        # Scaffold a new service (interactive)
-services delete <name>        # Soft-disable or hard-delete a service
-services enable <name>        # Re-enable a soft-disabled service
-services validate <name>      # Validate service structure
-services graph                # Visualize service dependency graph
-services graph --dot          # Output in Graphviz DOT format
+pip install singularity-fm
+singularity new my-project
+cd my-project
+singularity generate service users
+singularity dev
 ```
 
-### Creating a Service
+Open `http://localhost:8000/docs` — your service is live.
 
-The fastest way is using the generator with composable templates:
+---
+
+## What You Get
+
+- **Convention-based services** — drop a `service.py` in a directory, it becomes an API
+- **Hook system** — composable before/after/error middleware per method
+- **Method-level caching** — declarative cache with TTL and invalidation
+- **Action visibility** — mark methods as public, protected (RPC only), or private
+- **Exception filters** — map exception types to HTTP status codes
+- **Inter-service RPC** — call services across deployments via Redis discovery
+- **Background tasks** — Celery-based with `@task` decorator and notification channels
+- **CLI tooling** — scaffold projects, generate services, run dev server
+- **Testing harness** — `ServiceTestClient` with RPC and microservice mocks
+
+---
+
+## Installation
 
 ```bash
-# CRUD service with RPC and database mixins
-services create v1/payments --template crud --rpc --db
+# Core only
+pip install singularity-fm
 
-# Minimal read-only service
-services create v1/health --template minimal
+# With database support (SQLAlchemy + asyncpg)
+pip install singularity-fm[db]
 
-# Webhook receiver
-services create v1/stripe --template webhook
+# With background tasks (Celery + Redis)
+pip install singularity-fm[tasks]
+
+# With JWT authentication
+pip install singularity-fm[auth]
+
+# Everything
+pip install singularity-fm[all]
 ```
 
-**Base templates**: `crud`, `minimal`, `empty`, `webhook`
-**Mixins**: `--rpc`, `--websocket`, `--auth`, `--db`
+---
 
-Or create manually — add `src/services/my_service/service.py`:
+## Project Structure
+
+After `singularity new my-project`:
+
+```
+my-project/
+├── app.py              # 4-line entry point
+├── settings.py         # Your settings (extends SingularitySettings)
+├── .env                # Environment variables
+├── services/           # Your services (auto-discovered)
+├── tasks/executable/   # Your background tasks
+├── models/             # SQLAlchemy models
+├── middlewares/         # Custom middleware (auto-discovered)
+└── tests/
+```
+
+### `app.py`
 
 ```python
-from services.__base import Service
+from singularity import Singularity
+from settings import Settings
 
-class MyService(Service):
-    def __init__(self, acquire):
-        super().__init__(acquire)
-        self.db = acquire.async_session
-        self.tasks = acquire.tasks
+app = Singularity(settings=Settings())
+```
+
+### `settings.py`
+
+```python
+from singularity import SingularitySettings
+
+class Settings(SingularitySettings):
+    stripe_api_key: str = ""
+```
+
+Settings are loaded from environment variables and `.env` automatically.
+
+---
+
+## Services
+
+Create `services/users/service.py` — that's it. The Manager discovers it and registers routes at `/api/users`.
+
+```python
+from singularity.core.acquire import Acquire
+
+class UsersService:
+    """User management."""
+
+    def __init__(self, acquire: Acquire):
+        self.acquire = acquire
 
     async def get(self):
-        return {"status": "ok"}
+        return {"users": []}
+
+    async def post(self, data: dict):
+        return {"created": data}
+
+    async def put(self, data: dict):
+        return {"updated": data}
+
+    async def delete(self, user_id: str):
+        return {"deleted": user_id}
 ```
 
-Services are auto-discovered by the Manager — no manual registration needed.
-
-### Disabling / Deleting
+### Generate with CLI
 
 ```bash
-services delete my_service --soft   # Disable discovery (preserves files)
-services delete my_service --hard   # Remove files permanently
-services enable my_service          # Re-enable a soft-disabled service
+singularity generate service users                        # CRUD service
+singularity generate service users --template minimal     # GET only
+singularity generate service payments --rpc --db          # With RPC + database
+singularity generate service stripe --template webhook    # Webhook receiver
+```
+
+### Custom Routes
+
+```python
+class TodosService:
+    http_exposed = ["get=stats", "post=toggle"]
+
+    async def get(self): ...
+    async def get_stats(self): ...     # GET /api/todos/stats
+    async def post_toggle(self): ...   # POST /api/todos/toggle
 ```
 
 ---
 
-## 🔗 Inter-service RPC
+## Hooks
 
-Services can call each other via the RPC system. Expose a service by setting `rpc_exposed = True` and optionally define a `blacklist` to restrict callers.
+Composable before/after/error middleware. Declare as a class attribute:
 
 ```python
-class PaymentsService(Service):
+from singularity.core.hooks import HookContext
+
+async def authenticate(ctx: HookContext):
+    if not ctx.kwargs.get("token"):
+        raise HTTPException(status_code=401)
+
+async def log_response(ctx: HookContext):
+    ctx.acquire.logger.info(f"Response: {ctx.result}")
+
+class UsersService:
+    hooks = {
+        "before": {"all": [authenticate]},
+        "after": {"all": [log_response]},
+        "error": {"all": [handle_error]},
+    }
+```
+
+Before hooks can short-circuit by setting `ctx.result`. Error hooks can swallow exceptions by setting `ctx.result`.
+
+---
+
+## Method-Level Caching
+
+Declarative caching with TTL and automatic invalidation:
+
+```python
+class UsersService:
+    cache = {
+        "get": {"ttl": 60, "key": "users:list"},
+        "post": {"invalidates": ["get"]},
+    }
+```
+
+- `ttl` — cache duration in seconds
+- `key` — explicit cache key (auto-generated if omitted)
+- `invalidates` — list of methods whose cache keys to delete
+
+Uses the async cache backend (in-memory or Redis, auto-detected from settings).
+
+---
+
+## Action Visibility
+
+Control which methods are exposed as HTTP routes vs RPC vs internal:
+
+```python
+class PaymentsService:
     rpc_exposed = True
-    blacklist = ["public"]  # Block specific callers
+    visibility = {
+        "charge": "protected",       # RPC only, no HTTP route
+        "_reconcile": "private",     # Internal only, not exposed anywhere
+    }
+```
+
+| Level | HTTP | RPC | Internal |
+|-------|------|-----|----------|
+| `public` (default) | Yes | Yes | Yes |
+| `protected` | No | Yes | Yes |
+| `private` | No | No | Yes |
+
+---
+
+## Exception Filters
+
+Map exception types to HTTP responses. Checked before error hooks:
+
+```python
+class UsersService:
+    exception_filters = {
+        ValueError: {"status": 400, "message": "Invalid input"},
+        KeyError: {"status": 404, "message": "Not found"},
+    }
+```
+
+Matched via `isinstance`, so subclasses are caught too. Unmatched exceptions fall through to error hooks.
+
+---
+
+## Inter-Service RPC
+
+Expose a service for RPC calls:
+
+```python
+class PaymentsService:
+    rpc_exposed = True
+    blacklist = ["untrusted"]  # Block specific callers
 
     async def charge(self, user_id: str, amount: float):
         return {"charged": amount}
@@ -284,31 +239,75 @@ class PaymentsService(Service):
 Call from another service:
 
 ```python
-from microservices.__base.rpc import rpc
+from singularity.rpc.proxy import RemoteServiceDescriptor
 
-result = await rpc("orders").payments.charge(user_id="abc", amount=9.99)
+class OrdersService:
+    payments = RemoteServiceDescriptor("payments")
+
+    async def post(self, data: dict):
+        result = await self.payments.charge(user_id="abc", amount=9.99)
+        return {"order": data, "payment": result}
 ```
 
-The RPC registry supports both local (in-process) and remote (HTTP) service discovery. Remote services are discovered via Redis with a heartbeat loop (30s interval, 60s TTL) that can be disabled with `--no-heartbeat`.
+Local calls are in-process (zero overhead). Remote services are discovered via Redis with automatic heartbeat.
 
 ---
 
-## 🪝 Webhooks
-
-Create webhook receiver services using the `BaseWebhook` base class:
+## Background Tasks
 
 ```python
-from services.__base.webhook import BaseWebhook
+from singularity.tasks import task
+
+@task(name="send_email", notify=["log"])
+def send_email(to: str, subject: str) -> dict:
+    return {"sent_to": to}
+
+@send_email.on_complete
+def on_done(status, result, meta):
+    print(f"Email {status}: {result}")
+```
+
+Submit from a service:
+
+```python
+self.acquire.tasks.submit("send_email", to="user@example.com", subject="Welcome")
+```
+
+Generate with CLI:
+
+```bash
+singularity generate task send_welcome
+```
+
+---
+
+## Service Events
+
+Auto-broadcast WebSocket events on mutations:
+
+```python
+class TodosService:
+    service_events = ["created", "updated", "removed"]
+
+    async def post(self, data: dict):
+        return {"id": 1, "title": data["title"]}
+        # Automatically broadcasts: {"event": "todos.created", "data": {...}}
+```
+
+---
+
+## Webhooks
+
+```python
+from singularity.core.webhook import BaseWebhook
 
 class StripeWebhookService(BaseWebhook):
     events = {
         "invoice.paid": "handle_invoice_paid",
-        "customer.created": "handle_customer_created",
     }
 
     def verify(self, headers: dict, raw_body: bytes) -> bool:
-        # Verify webhook signature
-        return True
+        return True  # Implement signature verification
 
     def get_event_type(self, headers: dict, payload: dict) -> str:
         return payload.get("type", "unknown")
@@ -317,73 +316,60 @@ class StripeWebhookService(BaseWebhook):
         return {"status": "processed"}
 ```
 
-Or scaffold one with the CLI:
+---
+
+## Testing
+
+```python
+from singularity.testing import ServiceTestClient
+
+class UsersService:
+    def __init__(self, acquire):
+        self.acquire = acquire
+
+    async def get(self):
+        return {"users": []}
+
+# Test
+async def test_get_users():
+    client = ServiceTestClient(UsersService)
+    result = await client.get()
+    assert result == {"users": []}
+```
+
+Mock RPC dependencies:
+
+```python
+client = ServiceTestClient(OrdersService, rpc={
+    "payments": {"charge": {"charged": 9.99}},
+})
+result = await client.post({"item": "book"})
+```
+
+---
+
+## CLI Reference
 
 ```bash
-services create v1/stripe --template webhook
+singularity new <project>                    # Scaffold a new project
+singularity dev [--port 8000]                # Start dev server with hot reload
+singularity generate service <name>          # Generate service boilerplate
+singularity generate task <name>             # Generate task boilerplate
 ```
 
 ---
 
-## ⚡ Background Tasks
+## Architecture
 
-The project includes a powerful task engine. See [src/tasks/README.md](src/tasks/README.md) for full documentation.
-
-### Quick Example
-
-```python
-# src/tasks/executable/email.py
-from tasks import task
-
-@task(name="send_email", notify=["log", "webhook"])
-def send_email(to: str):
-    print(f"Sending to {to}")
+```mermaid
+graph TD
+    Client([Client]) -->|HTTP| FastAPI
+    FastAPI -->|Route| Manager
+    Manager -->|Inject Acquire| Services
+    Services <-->|RPC| Registry
+    Registry -->|Heartbeat| Redis
+    Services -->|Submit| TaskRunner
+    TaskRunner -->|Queue| Celery
+    Celery -->|Consume| Redis
+    Services -->|Query| PostgreSQL
 ```
-
-### Submitting
-```python
-# From any service
-self.acquire.tasks.submit("send_email", to="user@example.com")
-```
-
----
-
-## 💡 Troubleshooting
-
-### Common Issues
-
-**1. `ImportError: cannot import name ...`**
-*   **Cause**: Circular imports or bad path.
-*   **Fix**: Use relative imports inside packages. Ensure `__all__` is correct in `__init__.py` files.
-
-**2. `ModuleNotFoundError: No module named 'tasks' (or similar)`**
-*   **Cause**: Running python from wrong directory.
-*   **Fix**: Always run from project root: `uv run python src/app.py`.
-
-**3. Celery Worker Not Picking Tasks**
-*   **Cause**: Redis not running or mismatched Broker URL.
-*   **Fix**: Check `.env` matches your Redis instance. Check logs for connection errors.
-
-**4. `Address already in use`**
-*   **Cause**: Server didn't shut down cleanly.
-*   **Fix**: Kill the process on port 8000 (or change port in `src/app.py`).
-
-### Debugging
-*   **Logs**: Check the console output. We use `loguru` for structured, colorful logs.
-*   **Interactive Shell**:
-    ```bash
-    uv run python
-    >>> from services.__base.context import get_context
-    >>> ctx = get_context()
-    ```
-
----
-
-## 🤝 Contributing
-
-1.  **Format Code**: `ruff check . --fix`
-2.  **Type Check**: `mypy .`
-3.  **Pre-commit**: ensure hooks are installed (`pre-commit install`).
-
----
-

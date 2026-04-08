@@ -44,36 +44,35 @@ If you do not have `uv` installed yet, you can install it with a single command:
 
 <Steps>
 
-1. **Clone the repository**
+1. **Install Singularity**
 
    ```bash
-   git clone https://github.com/pratyush618/singularity-fm.git
-   cd singularity-fm
+   pip install singularity-fm
    ```
 
-2. **Install dependencies**
-
-   `uv sync` reads `pyproject.toml`, creates a virtual environment, and installs all dependencies (including dev tools like `ruff`, `mypy`, and `pytest`):
+   Or with extras:
 
    ```bash
-   uv sync
+   pip install singularity-fm[db,tasks]    # Database + background tasks
+   pip install singularity-fm[all]         # Everything
    ```
 
-   This also installs the three CLI entry points (`services`, `tasks`, `scripts`) as console scripts, so they are available on your PATH inside the virtual environment.
-
-3. **Set up your environment file**
-
-   Copy the example environment file and edit it to match your local infrastructure:
+2. **Create a new project**
 
    ```bash
-   cp .env.example .env
+   singularity new my-project
+   cd my-project
    ```
 
-   Open `.env` and configure at minimum:
+   This scaffolds a complete project with `app.py`, `settings.py`, `.env`, and empty directories for services, tasks, and models.
+
+3. **Configure your environment**
+
+   Edit `.env` to match your local infrastructure:
 
    ```bash
    ENVIRONMENT=dev
-   DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/your_db
+   DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/my_project
    CELERY_BROKER_URL=redis://localhost:6379/0
    CELERY_RESULT_BACKEND=redis://localhost:6379/0
    JWT_SECRET=your-secret-key
@@ -82,16 +81,19 @@ If you do not have `uv` installed yet, you can install it with a single command:
 
    See the [Configuration](/getting-started/configuration/) page for a complete list of all environment variables.
 
-4. **Verify the installation**
-
-   Run a quick check to make sure everything is wired up:
+4. **Generate your first service**
 
    ```bash
-   # List all discovered services
-   uv run services list
+   singularity generate service users
    ```
 
-   You should see the default services (auth, users, etc.) listed in the output.
+5. **Start the dev server**
+
+   ```bash
+   singularity dev
+   ```
+
+   Open `http://localhost:8000/docs` to see your service in the Swagger UI.
 
 </Steps>
 
@@ -101,57 +103,28 @@ If you do not have `uv` installed yet, you can install it with a single command:
 
 ### Development Mode
 
-Development mode uses **Uvicorn** with hot reload enabled. This is the recommended mode for local development:
+Development mode uses **Uvicorn** with hot reload:
 
 ```bash
-uv run python src/app.py --dev
+singularity dev
 ```
 
-This starts the server at `http://localhost:8000` with:
-- Auto-reload on file changes (excludes `src/scripts/`, `src/servers/`, `src/tests/`, and `*junk/`)
-- Debug-level logging to stderr and a rotating log file at `logs/app.log`
-- RPC heartbeat loop enabled by default (publishes service specs to Redis every 30 seconds)
-
-#### Disabling the RPC Heartbeat
-
-If you are working on a single instance and do not need Redis-backed RPC discovery, you can disable the heartbeat loop to avoid Redis connection errors:
+Options:
 
 ```bash
-uv run python src/app.py --dev --no-heartbeat
+singularity dev --port 3000             # Custom port
+singularity dev --no-heartbeat          # Disable RPC heartbeat (no Redis needed)
 ```
-
-This sets the `SINGULARITY_NO_HEARTBEAT=1` environment variable, which tells the lifespan handler to skip the heartbeat coroutine.
 
 ### Production Mode
 
-Production mode uses **Gunicorn** with Uvicorn workers for multi-process concurrency:
+Use **Gunicorn** with Uvicorn workers:
 
 ```bash
-uv run python src/app.py --host 0.0.0.0 --port 8000 --workers 4
-```
-
-The full set of production flags:
-
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--host` | `str` | `0.0.0.0` | Bind address |
-| `--port` | `int` | `8000` | Bind port |
-| `--workers` | `int` | `4` | Number of Gunicorn worker processes |
-| `--timeout` | `int` | `600` | Worker timeout in seconds |
-| `--no-heartbeat` | flag | off | Disable the RPC heartbeat loop |
-
-Under the hood, the production command runs:
-
-```bash
-gunicorn src.app:app \
-  --log-level info \
-  --workers 4 \
+gunicorn app:app.fastapi \
   --worker-class uvicorn.workers.UvicornWorker \
   --bind 0.0.0.0:8000 \
-  --timeout 600 \
-  --keep-alive 10 \
-  --graceful-timeout 60 \
-  --pythonpath src
+  --workers 4
 ```
 
 ---
@@ -172,22 +145,20 @@ You can also open `http://localhost:8000/docs` in your browser to see the Swagge
 
 ---
 
-## CLI Entry Points
+## CLI Commands
 
-After `uv sync`, three CLI commands are available inside the virtual environment. These are defined as `[project.scripts]` in `pyproject.toml`:
+After installing `singularity-fm`, the `singularity` CLI is available:
 
-| Command | Entry Point | Purpose |
-|---|---|---|
-| `services` | `cli.services:main` | Manage services: list, create, delete, enable, validate, graph |
-| `tasks` | `cli.tasks:main` | Manage background tasks: list, run, worker, status |
-| `scripts` | `cli.scripts:main` | Manage database scripts: create, run, rollback, history |
-
-Run any of them with `uv run`:
+| Command | Purpose |
+|---|---|
+| `singularity new <name>` | Scaffold a new project |
+| `singularity dev` | Start dev server with hot reload |
+| `singularity generate service <name>` | Generate service boilerplate |
+| `singularity generate task <name>` | Generate task boilerplate |
 
 ```bash
-uv run services list --detailed
-uv run tasks list
-uv run scripts list
+singularity --help
+singularity generate service payments --rpc --db
 ```
 
 ---
