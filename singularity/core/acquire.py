@@ -2,6 +2,7 @@
 
 from singularity import utils
 from singularity.common.cache import Cache, get_deps_cache
+from singularity.common.event_bus import EventBus
 from singularity.common.logger import logger
 from singularity.common.websocket import WebSocketManager
 from singularity.config import Settings, get_settings
@@ -19,6 +20,7 @@ class Acquire:
     self.cache = Cache()
     self.deps_cache = get_deps_cache()
     self.ws_manager = WebSocketManager()
+    self.event_bus = EventBus()
 
     # Optional: database (requires [db] extra)
     try:

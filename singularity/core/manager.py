@@ -135,6 +135,16 @@ class Manager:
           service_name = path_segments[-1]
           self._rpc_pending.append((service_name, service_instance, list(path_segments)))
 
+        # Register event bus subscribers
+        subscribe_map: dict = getattr(service_instance, "subscribe", {})
+        if subscribe_map:
+          event_bus = self.acquire.event_bus
+          for event_name, method_name_str in subscribe_map.items():
+            handler = getattr(service_instance, method_name_str, None)
+            if handler and callable(handler):
+              event_bus.subscribe(event_name, handler)
+              logger.info(f"EventBus: {path_segments[-1]}.{method_name_str} subscribed to '{event_name}'")
+
         # Create tag name from the service name (last path segment, capitalized)
         tag_name = path_segments[-1].replace("_", " ").title()
 
@@ -262,6 +272,12 @@ class Manager:
             hint="Check the setup() method for missing dependencies or async issues.",
           )
 
+    # Start event bus
+    try:
+      await self.acquire.event_bus.start()
+    except Exception as e:
+      logger.warning(f"EventBus startup failed: {e}")
+
     registry = get_registry()
     try:
       await registry.publish_to_redis(ttl=60)
@@ -295,6 +311,12 @@ class Manager:
             phase="teardown",
             hint="Check the teardown() method for cleanup issues.",
           )
+
+    # Stop event bus
+    try:
+      await self.acquire.event_bus.stop()
+    except Exception as e:
+      logger.warning(f"EventBus shutdown failed: {e}")
 
     if self._heartbeat_task:
       self._heartbeat_task.cancel()
