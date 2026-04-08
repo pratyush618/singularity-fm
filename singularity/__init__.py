@@ -20,6 +20,7 @@ from singularity.rpc.client import rpc
 # Common
 from singularity.common.logger import log, logger
 from singularity.common.cache import Cache, CacheInterface
+from singularity.common.event_bus import EventBus
 from singularity.common.error import (
   BaseCustomError,
   DatabaseError,
@@ -47,6 +48,7 @@ __all__ = [
   "logger",
   "Cache",
   "CacheInterface",
+  "EventBus",
   "BaseCustomError",
   "DatabaseError",
   "NotFoundError",

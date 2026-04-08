@@ -129,19 +129,26 @@ def _build_event_hook(
   async def _emit_event(ctx: HookContext) -> None:
     if ctx.acquire is None:
       return
+
+    event_data = {"event": f"{ctx.service_name}.{event_name}", "data": ctx.result}
+
+    # Publish to event bus (local + Redis cross-process)
+    event_bus = getattr(ctx.acquire, "event_bus", None)
+    if event_bus:
+      try:
+        await event_bus.publish(f"{ctx.service_name}.{event_name}", event_data)
+      except Exception as e:
+        logger.warning(f"Event bus publish failed: {e}")
+
+    # Also broadcast to WebSocket clients (backward compat)
     ws_manager = getattr(ctx.acquire, "ws_manager", None)
-    if ws_manager is None:
-      return
-    broadcast = getattr(ws_manager, "broadcast", None)
-    if broadcast is None:
-      return
-    try:
-      await broadcast({
-        "event": f"{ctx.service_name}.{event_name}",
-        "data": ctx.result,
-      })
-    except Exception as e:
-      logger.warning(f"Service event broadcast failed: {e}")
+    if ws_manager:
+      broadcast = getattr(ws_manager, "broadcast", None)
+      if broadcast:
+        try:
+          await broadcast(event_data)
+        except Exception as e:
+          logger.warning(f"Service event broadcast failed: {e}")
 
   return _emit_event
 
