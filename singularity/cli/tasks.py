@@ -203,7 +203,7 @@ def run(task_name: str, args, kwargs: Optional[str], countdown: Optional[int]):
         except (ValueError, SyntaxError):
           format_error(
             "Invalid Arguments",
-            f"Could not parse --kwargs as JSON or Python dict.",
+            "Could not parse --kwargs as JSON or Python dict.",
             hint=f"Received: {kwargs!r}\n\nExpected format: " + '\'{"key": "value"}\'',
           )
           return
@@ -331,7 +331,7 @@ def worker(concurrency, loglevel, queues, hostname, max_tasks_per_child, prefetc
   except Exception as e:
     format_error(
       "Worker Failed",
-      f"Could not start Celery worker.",
+      "Could not start Celery worker.",
       hint=(f"Original error: {e}\n\nCommon causes:\n1. Redis/broker is not running\n2. Port conflict with another worker\n3. Missing task modules"),
     )
     sys.exit(1)

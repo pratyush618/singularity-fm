@@ -1,7 +1,6 @@
 """singularity new — scaffold a new project."""
 
 import os
-import shutil
 from importlib import resources
 from pathlib import Path
 

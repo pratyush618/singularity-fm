@@ -9,7 +9,6 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from singularity.common.logger import log as logger
 from singularity.config import Settings, configure, get_settings
 from singularity.core.manager import Manager
 from singularity.rpc import get_registry
