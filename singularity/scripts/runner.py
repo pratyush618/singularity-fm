@@ -13,8 +13,10 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import click
 from sqlalchemy import text
 
+from singularity.common.logger import logger
 from singularity.db.engine import get_async_session
 from singularity.scripts.base_script import BaseScript
 
@@ -75,10 +77,10 @@ class ScriptRunner:
               # Discovered script (silent)
               break  # Assume one script class per file
             except Exception as e:
-              print(f"❌ Failed to instantiate script {script_name}: {e}")
+              logger.error(f"Failed to instantiate script {script_name}: {e}")
 
       except Exception as e:
-        print(f"❌ Failed to import script module {module_path}: {e}")
+        logger.error(f"Failed to import script module {module_path}: {e}")
 
     self.discovered_scripts = discovered
     return discovered
@@ -98,7 +100,7 @@ class ScriptRunner:
     for name, script_instance in self.discovered_scripts:
       if script_instance.auto_run:
         if script_instance.deprecated:
-          print(f"⚠️  Skipping deprecated auto-run script: {name}")
+          click.echo(f"⚠️  Skipping deprecated auto-run script: {name}")
           continue
         auto_run_scripts.append((name, script_instance))
 
@@ -112,10 +114,10 @@ class ScriptRunner:
     auto_run_scripts = self.get_auto_run_scripts()
 
     if not auto_run_scripts:
-      print("No auto-run scripts found")
+      click.echo("No auto-run scripts found")
       return
 
-    print(f"Found {len(auto_run_scripts)} auto-run scripts")
+    click.echo(f"Found {len(auto_run_scripts)} auto-run scripts")
 
     # Sort scripts by name for consistent processing order
     auto_run_scripts.sort(key=lambda x: x[0])
@@ -137,7 +139,7 @@ class ScriptRunner:
         scripts_to_run.append((name, script))
 
     if not scripts_to_run:
-      print("All auto-run scripts are up to date.")
+      click.echo("All auto-run scripts are up to date.")
       return
 
     # Identify all unique tables and create locks for them
@@ -166,7 +168,7 @@ class ScriptRunner:
       else:
         success_count += 1
 
-    print(f"\n📊 Execution Summary: {success_count} succeeded, {failed_count} failed.")
+    click.echo(f"\n📊 Execution Summary: {success_count} succeeded, {failed_count} failed.")
 
   async def _run_script_with_locks(self, name: str, script: BaseScript) -> None:
     """
@@ -183,12 +185,12 @@ class ScriptRunner:
         await stack.enter_async_context(lock)
 
       # Once all locks are acquired, run the scriptSafely
-      print(f"  ▶️  Starting: {name} (Locks: {required_tables})")
+      click.echo(f"  ▶️  Starting: {name} (Locks: {required_tables})")
       try:
         await script.run_script(force_rerun=script.rerun)
-        print(f"  ✅ Completed: {name}")
+        click.echo(f"  ✅ Completed: {name}")
       except Exception as e:
-        print(f"  ❌ Failed: {name} - {e}")
+        logger.error(f"Script failed: {name} - {e}")
         raise e
 
   def list_discovered_scripts(self, detailed: bool = False) -> None:
@@ -202,17 +204,17 @@ class ScriptRunner:
       self.discover_scripts()
 
     if not self.discovered_scripts:
-      print("No scripts discovered")
+      click.echo("No scripts discovered")
       return
 
     # Sort scripts for consistent ID assignment
     sorted_scripts = sorted(self.script_map.items())
 
     if detailed:
-      print(f"\n🚀 Available Scripts ({len(sorted_scripts)} found)")
-      print("=" * 145)
-      print(f"{'ID':<4} {'Script Name':<30} {'Auto-run':<10} {'Rerun':<8} {'Deprecated':<12} {'Affected Tables':<35} {'Description'}")
-      print("-" * 145)
+      click.echo(f"\n🚀 Available Scripts ({len(sorted_scripts)} found)")
+      click.echo("=" * 145)
+      click.echo(f"{'ID':<4} {'Script Name':<30} {'Auto-run':<10} {'Rerun':<8} {'Deprecated':<12} {'Affected Tables':<35} {'Description'}")
+      click.echo("-" * 145)
 
       for idx, (script_name, script) in enumerate(sorted_scripts, 1):
         auto_run = "🟢" if script.auto_run else "🔴"
@@ -229,30 +231,30 @@ class ScriptRunner:
         tables = list(script.affected_tables)
         tables_str = ", ".join(tables)[:30] + "..." if len(str(tables)) > 30 else ", ".join(tables) if tables else "None"
 
-        print(f"{idx:<4} {script_name:<30} {auto_run:<10} {rerun:<8} {deprecated:<12} {tables_str:<35} {description}")
+        click.echo(f"{idx:<4} {script_name:<30} {auto_run:<10} {rerun:<8} {deprecated:<12} {tables_str:<35} {description}")
 
-      print("\n" + "=" * 145)
-      print("📋 Usage Examples:")
-      print("  scripts list                    # Show this list")
-      print("  scripts <script_name>           # Run script by name")
-      print("  scripts <ID>                    # Run script by ID")
-      print("  scripts <script_name> status    # Check script status")
-      print("  scripts <script_name> rollback  # Rollback script")
-      print("  scripts 1 run --force           # Run script ID 1 with force")
-      print("\n🔧 Commands: run (default), status, rollback")
-      print("🟢 = Enabled  🔴 = Disabled  ⚠️ = Deprecated")
+      click.echo("\n" + "=" * 145)
+      click.echo("📋 Usage Examples:")
+      click.echo("  scripts list                    # Show this list")
+      click.echo("  scripts <script_name>           # Run script by name")
+      click.echo("  scripts <ID>                    # Run script by ID")
+      click.echo("  scripts <script_name> status    # Check script status")
+      click.echo("  scripts <script_name> rollback  # Rollback script")
+      click.echo("  scripts 1 run --force           # Run script ID 1 with force")
+      click.echo("\n🔧 Commands: run (default), status, rollback")
+      click.echo("🟢 = Enabled  🔴 = Disabled  ⚠️ = Deprecated")
     else:
-      print(f"\n📋 Discovered {len(sorted_scripts)} scripts:")
-      print("-" * 60)
+      click.echo(f"\n📋 Discovered {len(sorted_scripts)} scripts:")
+      click.echo("-" * 60)
 
       for idx, (script_name, script_instance) in enumerate(sorted_scripts, 1):
         auto_run_status = "🟢" if script_instance.auto_run else "🔴"
         rerun_status = "🟢" if script_instance.rerun else "🔴"
         deprecated_status = "⚠️ DEPRECATED" if script_instance.deprecated else ""
 
-        print(f"{idx:>2}. {script_name:<35} | Auto-run: {auto_run_status} | Rerun: {rerun_status} {deprecated_status}")
+        click.echo(f"{idx:>2}. {script_name:<35} | Auto-run: {auto_run_status} | Rerun: {rerun_status} {deprecated_status}")
 
-      print("\n💡 Use 'scripts list' for detailed view with descriptions")
+      click.echo("\n💡 Use 'scripts list' for detailed view with descriptions")
 
   def resolve_script_identifier(self, identifier: str) -> Optional[str]:
     """
@@ -294,27 +296,27 @@ class ScriptRunner:
     script_name = self.resolve_script_identifier(identifier)
 
     if not script_name:
-      print(f"❌ Error: Script '{identifier}' not found.")
+      click.echo(f"❌ Error: Script '{identifier}' not found.")
 
       # Check if it looks like an ID
       try:
         script_id = int(identifier)
         sorted_scripts = sorted(self.script_map.keys())
-        print(f"💡 Available script IDs: 1-{len(sorted_scripts)}")
+        click.echo(f"💡 Available script IDs: 1-{len(sorted_scripts)}")
       except ValueError:
         # It's not a number, show suggestions
         suggestions = self.find_script_suggestions(identifier)
 
         if suggestions:
-          print("🤔 Did you mean one of these?")
+          click.echo("🤔 Did you mean one of these?")
           sorted_scripts = sorted(self.script_map.keys())
           for suggestion in suggestions:
             script_id = sorted_scripts.index(suggestion) + 1
-            print(f"  {script_id}. {suggestion}")
+            click.echo(f"  {script_id}. {suggestion}")
         else:
-          print("📋 Available scripts:")
+          click.echo("📋 Available scripts:")
           for idx, name in enumerate(sorted(self.script_map.keys()), 1):
-            print(f"  {idx}. {name}")
+            click.echo(f"  {idx}. {name}")
       return
 
     script_instance = self.script_map[script_name]
@@ -322,7 +324,7 @@ class ScriptRunner:
     # Show what we're about to run
     sorted_scripts = sorted(self.script_map.keys())
     script_id = sorted_scripts.index(script_name) + 1
-    print(f"🚀 Running script #{script_id}: {script_name} ({command})")
+    click.echo(f"🚀 Running script #{script_id}: {script_name} ({command})")
 
     try:
       # Prepare arguments for the script CLI
@@ -341,7 +343,7 @@ class ScriptRunner:
       # Expected when script completes normally
       pass
     except Exception as e:
-      print(f"❌ Error running script '{script_name}': {e}")
+      logger.error(f"Error running script '{script_name}': {e}")
     finally:
       # Restore original argv
       sys.argv = original_argv
@@ -389,15 +391,15 @@ class ScriptRunner:
         rows = result.fetchall()
 
         if not rows:
-          print("No scripts have been executed yet.")
+          click.echo("No scripts have been executed yet.")
           return
 
-        print(f"\n📊 Executed Scripts History ({len(rows)} total)")
-        print("=" * 120)
+        click.echo(f"\n📊 Executed Scripts History ({len(rows)} total)")
+        click.echo("=" * 120)
 
         if detailed:
-          print(f"{'Script Name':<35} {'Status':<12} {'Executed At':<20} {'Modified':<10} {'Hash'}")
-          print("-" * 120)
+          click.echo(f"{'Script Name':<35} {'Status':<12} {'Executed At':<20} {'Modified':<10} {'Hash'}")
+          click.echo("-" * 120)
 
           for row in rows:
             script_name, status, executed_at, updated_at, error_message, content_hash = row
@@ -423,28 +425,28 @@ class ScriptRunner:
             # Truncate hash for display
             hash_display = content_hash[:12] + "..." if content_hash else "N/A"
 
-            print(f"{script_name:<35} {status_icon} {status:<10} {timestamp:<20} {modified_indicator:<10} {hash_display}")
+            click.echo(f"{script_name:<35} {status_icon} {status:<10} {timestamp:<20} {modified_indicator:<10} {hash_display}")
 
             # Show error message if failed
             if status == "failed" and error_message:
-              print(f"  └─ Error: {error_message[:100]}..." if len(error_message) > 100 else f"  └─ Error: {error_message}")
+              click.echo(f"  └─ Error: {error_message[:100]}..." if len(error_message) > 100 else f"  └─ Error: {error_message}")
 
         else:
           # Simple view
           for row in rows:
             script_name, status, executed_at, updated_at, error_message, content_hash = row
             status_icon = {"success": "✅", "failed": "❌", "pending": "⏳", "rolled_back": "↩️"}.get(status, "❓")
-            print(f"{status_icon} {script_name} - {status}")
+            click.echo(f"{status_icon} {script_name} - {status}")
 
-        print("\n" + "=" * 120)
-        print("\n📝 Legend:")
-        print("  ✅ Success  ❌ Failed  ⏳ Pending  ↩️  Rolled Back")
-        print("  🔄 CHANGED - Script modified since last execution")
-        print("  ✓ Current - Script unchanged")
-        print("  ❓ Missing - Script not found in executable directory")
+        click.echo("\n" + "=" * 120)
+        click.echo("\n📝 Legend:")
+        click.echo("  ✅ Success  ❌ Failed  ⏳ Pending  ↩️  Rolled Back")
+        click.echo("  🔄 CHANGED - Script modified since last execution")
+        click.echo("  ✓ Current - Script unchanged")
+        click.echo("  ❓ Missing - Script not found in executable directory")
 
       except Exception as e:
-        print(f"❌ Error: Failed to fetch executed scripts: {e}")
+        logger.error(f"Failed to fetch executed scripts: {e}")
 
   async def sync_script_hashes(self) -> None:
     """
@@ -465,11 +467,11 @@ class ScriptRunner:
         rows = result.fetchall()
 
         if not rows:
-          print("\n✅ All scripts already have content hashes.")
+          click.echo("\n✅ All scripts already have content hashes.")
           return
 
-        print(f"\n🔄 Found {len(rows)} scripts without content hashes")
-        print("=" * 80)
+        click.echo(f"\n🔄 Found {len(rows)} scripts without content hashes")
+        click.echo("=" * 80)
 
         # Discover scripts to get their instances
         if not self.script_map:
@@ -499,23 +501,23 @@ class ScriptRunner:
               )
               await db.commit()
               updated_count += 1
-              print(f"  ✅ Updated: {script_name:<40} Hash: {current_hash[:12]}...")
+              click.echo(f"  ✅ Updated: {script_name:<40} Hash: {current_hash[:12]}...")
             else:
               missing_count += 1
-              print(f"  ⚠️  Failed:  {script_name:<40} Could not calculate hash")
+              click.echo(f"  ⚠️  Failed:  {script_name:<40} Could not calculate hash")
           else:
             missing_count += 1
-            print(f"  ⚠️  Missing: {script_name:<40} Script file not found")
+            click.echo(f"  ⚠️  Missing: {script_name:<40} Script file not found")
 
-        print("\n" + "=" * 80)
-        print("\n📊 Summary:")
-        print(f"  ✅ Updated:  {updated_count} scripts")
-        print(f"  ⚠️  Skipped:  {missing_count} scripts (missing or failed)")
-        print("\n💡 Tip: Missing scripts won't auto-rerun on changes until their files are restored.")
+        click.echo("\n" + "=" * 80)
+        click.echo("\n📊 Summary:")
+        click.echo(f"  ✅ Updated:  {updated_count} scripts")
+        click.echo(f"  ⚠️  Skipped:  {missing_count} scripts (missing or failed)")
+        click.echo("\n💡 Tip: Missing scripts won't auto-rerun on changes until their files are restored.")
 
       except Exception as e:
         await db.rollback()
-        print(f"❌ Error: Failed to sync script hashes: {e}")
+        logger.error(f"Failed to sync script hashes: {e}")
 
 
 # Convenience function for application startup
@@ -540,18 +542,18 @@ async def run_startup_scripts(scripts_directory: str = "scripts/executable") -> 
       lock_acquired = result.scalar()
 
       if not lock_acquired:
-        print("ℹ️  Another worker is already running startup scripts, skipping execution in this worker")
+        click.echo("ℹ️  Another worker is already running startup scripts, skipping execution in this worker")
         return
 
-      print("Acquired startup scripts coordination lock, proceeding with auto-run scripts...")
+      click.echo("Acquired startup scripts coordination lock, proceeding with auto-run scripts...")
 
       # Only the worker that acquired the lock runs the scripts
       runner = ScriptRunner(scripts_directory)
       await runner.run_auto_scripts()
-      print("✅ Auto-run scripts completed successfully")
+      click.echo("✅ Auto-run scripts completed successfully")
 
     except Exception as e:
-      print(f"❌ Error running auto-run scripts: {e}")
+      logger.error(f"Error running auto-run scripts: {e}")
       # Continue even if one script fails
       pass
     finally:
