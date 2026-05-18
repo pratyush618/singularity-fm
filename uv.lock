@@ -1918,15 +1918,15 @@ auth = [
 dashboard = [
     { name = "textual" },
 ]
-db = [
+mongo = [
+    { name = "beanie" },
+    { name = "pymongo" },
+]
+sql = [
     { name = "alembic" },
     { name = "asyncpg" },
     { name = "psycopg2-binary" },
     { name = "sqlalchemy", extra = ["asyncio"] },
-]
-mongo = [
-    { name = "beanie" },
-    { name = "pymongo" },
 ]
 tasks = [
     { name = "celery", extra = ["redis"] },
@@ -1962,9 +1962,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", marker = "extra == 'all'", specifier = ">=1.18.3" },
-    { name = "alembic", marker = "extra == 'db'", specifier = ">=1.18.3" },
+    { name = "alembic", marker = "extra == 'sql'", specifier = ">=1.18.3" },
     { name = "asyncpg", marker = "extra == 'all'", specifier = ">=0.31.0" },
-    { name = "asyncpg", marker = "extra == 'db'", specifier = ">=0.31.0" },
+    { name = "asyncpg", marker = "extra == 'sql'", specifier = ">=0.31.0" },
     { name = "beanie", marker = "extra == 'all'", specifier = ">=1.27.0" },
     { name = "beanie", marker = "extra == 'mongo'", specifier = ">=1.27.0" },
     { name = "celery", extras = ["redis"], marker = "extra == 'all'", specifier = ">=5.3.1" },
@@ -1976,7 +1976,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "psycopg2-binary", marker = "extra == 'all'", specifier = ">=2.9.11" },
-    { name = "psycopg2-binary", marker = "extra == 'db'", specifier = ">=2.9.11" },
+    { name = "psycopg2-binary", marker = "extra == 'sql'", specifier = ">=2.9.11" },
     { name = "pydantic-settings", specifier = ">=2.0" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'all'", specifier = ">=2.11.0" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'auth'", specifier = ">=2.11.0" },
@@ -1987,11 +1987,11 @@ requires-dist = [
     { name = "redis", marker = "extra == 'tasks'", specifier = ">=7.1.1" },
     { name = "rich", specifier = ">=13.0" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'all'", specifier = ">=2.0.46" },
-    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'db'", specifier = ">=2.0.46" },
+    { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'sql'", specifier = ">=2.0.46" },
     { name = "textual", marker = "extra == 'all'", specifier = ">=1.0" },
     { name = "textual", marker = "extra == 'dashboard'", specifier = ">=1.0" },
 ]
-provides-extras = ["db", "tasks", "mongo", "auth", "dashboard", "all"]
+provides-extras = ["sql", "tasks", "mongo", "auth", "dashboard", "all"]
 
 [package.metadata.requires-dev]
 dev = [

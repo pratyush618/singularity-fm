@@ -2,7 +2,7 @@
 
 Storage is delegated to a :class:`~singularity.scripts.trackers.ScriptTracker`,
 so the script body itself is database-agnostic. The default tracker is picked
-automatically (Mongo if ``MONGO_URL`` is set, else Postgres if ``[db]`` is
+automatically (Mongo if ``MONGO_URL`` is set, else Postgres if ``[sql]`` is
 installed, else noop) — set ``tracker_backend`` on a subclass or pass a
 ``tracker`` instance to override.
 """

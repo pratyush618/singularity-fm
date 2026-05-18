@@ -6,7 +6,7 @@ can plug in its own store if neither bundled backend fits.
 
 Built-in backends:
 
-* :mod:`.postgres` — SQLAlchemy + a ``script_run_tracker`` table (``[db]``)
+* :mod:`.postgres` — SQLAlchemy + a ``script_run_tracker`` table (``[sql]``)
 * :mod:`.mongo`    — Async PyMongo + a ``script_run_tracker`` collection (``[mongo]``)
 * :mod:`.noop`     — no-op, used as the final fallback when neither extra is
   installed; ``execute()`` is still invoked but ``db`` is ``None`` and no
@@ -31,7 +31,7 @@ def auto_tracker(settings: Settings | None = None) -> ScriptTracker:
   Order of preference:
 
   1. ``MONGO_URL`` + ``MONGO_DB_NAME`` set and ``[mongo]`` installed → Mongo
-  2. ``[db]`` installed → Postgres
+  2. ``[sql]`` installed → Postgres
   3. Otherwise → noop (warns at startup, never persists)
   """
   from singularity.common.logger import log as logger
@@ -56,7 +56,7 @@ def auto_tracker(settings: Settings | None = None) -> ScriptTracker:
 
   from .noop import NoopScriptTracker
 
-  logger.warning("Scripts: no database extra installed; using noop tracker. Install singularity-fm[db] or [mongo] to enable execution tracking.")
+  logger.warning("Scripts: no database extra installed; using noop tracker. Install singularity-fm[sql] or [mongo] to enable execution tracking.")
   return NoopScriptTracker()
 
 

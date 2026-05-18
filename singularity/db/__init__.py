@@ -2,7 +2,7 @@
 
 Two independent backends live here, each gated behind its own extra:
 
-* :mod:`singularity.db.postgres` — SQLAlchemy + Alembic (``[db]``)
+* :mod:`singularity.db.postgres` — SQLAlchemy + Alembic (``[sql]``)
 * :mod:`singularity.db.mongo`    — Async PyMongo + Beanie (``[mongo]``)
 
 The subpackages share this namespace but are otherwise independent: no shared
@@ -18,7 +18,7 @@ when their extra is missing.
 # ruff: noqa: F401
 from contextlib import suppress
 
-with suppress(ImportError):  # [db] extra not installed
+with suppress(ImportError):  # [sql] extra not installed
   from .postgres import (
     CRUD,
     Base,

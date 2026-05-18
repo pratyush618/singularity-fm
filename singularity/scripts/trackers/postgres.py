@@ -6,7 +6,7 @@ breaking change for installed projects, so additions live alongside as
 nullable fields.
 
 This module imports SQLAlchemy at module scope, so it is only imported by
-:mod:`singularity.scripts.trackers` when the ``[db]`` extra is installed.
+:mod:`singularity.scripts.trackers` when the ``[sql]`` extra is installed.
 """
 
 from __future__ import annotations

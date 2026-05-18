@@ -27,7 +27,7 @@ class Acquire:
     self.ws_manager = WebSocketManager()
     self.event_bus = EventBus()
 
-    # Optional: database (requires [db] extra)
+    # Optional: SQL database (requires [sql] extra)
     self.db_session: Any | None
     try:
       from singularity.db.postgres.engine import get_async_session

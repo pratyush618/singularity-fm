@@ -52,7 +52,7 @@ If you do not have `uv` installed yet, you can install it with a single command:
    Or with extras:
 
    ```bash
-   pip install singularity-fm[db,tasks]    # SQL + background tasks
+   pip install singularity-fm[sql,tasks]   # SQL + background tasks
    pip install singularity-fm[mongo]       # MongoDB (Async PyMongo + Beanie)
    pip install singularity-fm[all]         # Everything
    ```
@@ -66,7 +66,7 @@ If you do not have `uv` installed yet, you can install it with a single command:
    ```bash
    mkdir my-project && cd my-project
    uv init                       # or any tool that creates a Python env
-   uv add singularity-fm[db,tasks]
+   uv add singularity-fm[sql,tasks]
    uv run singularity new        # name defaults to the directory's name
    ```
 

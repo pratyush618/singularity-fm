@@ -94,7 +94,7 @@ Execution state lives in a pluggable tracker — every backend implements the
 
 | Backend | `db` handle passed to `execute()` | Extra required | Auto-selected when |
 |---|---|---|---|
-| **Postgres** *(default)* | `sqlalchemy.ext.asyncio.AsyncSession` | `[db]` | `[db]` installed |
+| **Postgres** *(default)* | `sqlalchemy.ext.asyncio.AsyncSession` | `[sql]` | `[sql]` installed |
 | **Mongo** | `pymongo.asynchronous.database.AsyncDatabase` | `[mongo]` | `MONGO_URL` + `MONGO_DB_NAME` set |
 | **Noop** | `None` | — | neither extra installed |
 

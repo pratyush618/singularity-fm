@@ -39,8 +39,11 @@ Open `http://localhost:8000/docs` — your service is live.
 # Core only
 pip install singularity-fm
 
-# With database support (SQLAlchemy + asyncpg)
-pip install singularity-fm[db]
+# With SQL support (SQLAlchemy + asyncpg + Alembic)
+pip install singularity-fm[sql]
+
+# With MongoDB support (Async PyMongo + Beanie)
+pip install singularity-fm[mongo]
 
 # With background tasks (Celery + Redis)
 pip install singularity-fm[tasks]

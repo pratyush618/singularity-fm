@@ -1,8 +1,8 @@
 """PostgreSQL extension — SQLAlchemy async + Alembic.
 
-Requires the ``[db]`` extra::
+Requires the ``[sql]`` extra::
 
-    pip install singularity-fm[db]
+    pip install singularity-fm[sql]
 
 Lives alongside the MongoDB extension at :mod:`singularity.db` — they share
 the ``db`` namespace but are otherwise independent (no shared imports, no

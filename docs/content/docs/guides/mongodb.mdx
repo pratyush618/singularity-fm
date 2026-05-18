@@ -141,12 +141,12 @@ except MongoError as exc:
 
 ---
 
-## Using `[db]` and `[mongo]` Together
+## Using `[sql]` and `[mongo]` Together
 
 The two extras are independent. A polyglot service is just:
 
 ```bash
-pip install "singularity-fm[db,mongo]"
+pip install "singularity-fm[sql,mongo]"
 ```
 
 `self.acquire.db_session` and `self.acquire.mongo` coexist; pick the right

@@ -27,8 +27,9 @@ reusable `singularity` package distributed as `singularity-fm` on PyPI.
 - Testing harness with mocks for `Acquire`, RPC, microservices, and a
   `ServiceTestClient` for isolated service tests.
 - CLI: `singularity new`, `services`, `tasks`, `scripts`, `stubs`.
-- Optional extras: `[db]` (alembic, asyncpg, sqlalchemy), `[tasks]`
-  (celery, redis), `[auth]` (pyjwt), `[dashboard]` (textual), and `[all]`.
+- Optional extras: `[sql]` (alembic, asyncpg, sqlalchemy), `[mongo]`
+  (pymongo async + beanie), `[tasks]` (celery, redis), `[auth]` (pyjwt),
+  `[dashboard]` (textual), and `[all]`.
 - PEP 561 typed marker (`py.typed`) so consumers get inline type checking.
 
 [0.1.0]: https://github.com/pratyush618/singularity-fm/releases/tag/v0.1.0
