@@ -20,9 +20,7 @@ ENV/
 env.bak/
 venv.bak/
 .Python
-build/*
-!build/*.sh
-!build/README.md
+build/
 develop-eggs/
 dist/
 downloads/
@@ -64,13 +62,12 @@ coverage.xml
 .pytest_cache/
 cover/
 
-# Docs (Starlight / Astro)
+# Docs (Fumadocs / Next.js)
 docs/node_modules/
-docs/dist/
-docs/.astro/
-
-# Sphinx documentation
-docs/_build/
+docs/.next/
+docs/.source/
+docs/out/
+docs/tsconfig.tsbuildinfo
 
 # Django
 *.log
