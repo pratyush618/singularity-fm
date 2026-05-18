@@ -8,7 +8,6 @@ import ast
 import asyncio
 import hashlib
 import inspect
-import os
 import platform
 import re
 import sys
@@ -19,12 +18,6 @@ from typing import Optional
 import click
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-
-# Add the parent directory to the path so we can import from src
-# This ensures all scripts can import from the src directory
-parent_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-if parent_dir not in sys.path:
-  sys.path.insert(0, parent_dir)
 
 from singularity.common.logger import log as logger
 from singularity.db.engine import get_async_session

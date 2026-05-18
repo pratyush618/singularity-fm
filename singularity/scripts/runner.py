@@ -9,15 +9,9 @@ import argparse
 import asyncio
 import contextlib
 import importlib
-import os
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
-
-# Add the parent directory to the path so we can import from src
-parent_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-if parent_dir not in sys.path:
-  sys.path.insert(0, parent_dir)
 
 from sqlalchemy import text
 
