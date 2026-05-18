@@ -6,7 +6,8 @@ description: How a Singularity project is organized and how the framework discov
 
 ## Your Project
 
-After running `singularity new my-project`, you get:
+Inside a freshly initialized project directory, running `singularity new` lays
+down the following layout (existing files are left untouched):
 
 ```
 my-project/
@@ -125,7 +126,7 @@ singularity = "singularity.cli:cli"
 
 | Command | Purpose |
 |---|---|
-| `singularity new <name>` | Scaffold a new project |
+| `singularity new [name]` | Scaffold framework files into the current directory |
 | `singularity dev` | Start dev server with hot reload |
 | `singularity generate service <name>` | Generate service boilerplate |
 | `singularity generate task <name>` | Generate task boilerplate |

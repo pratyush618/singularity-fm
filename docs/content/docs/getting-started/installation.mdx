@@ -56,14 +56,23 @@ If you do not have `uv` installed yet, you can install it with a single command:
    pip install singularity-fm[all]         # Everything
    ```
 
-2. **Create a new project**
+2. **Scaffold the project**
+
+   Singularity must already be installed (step 1), so the project directory and
+   Python environment already exist. `singularity new` lays the framework files
+   into the **current directory** — it does not create a new folder:
 
    ```bash
-   singularity new my-project
-   cd my-project
+   mkdir my-project && cd my-project
+   uv init                       # or any tool that creates a Python env
+   uv add singularity-fm[db,tasks]
+   uv run singularity new        # name defaults to the directory's name
    ```
 
-   This scaffolds a complete project with `app.py`, `settings.py`, `.env`, and empty directories for services, tasks, and models.
+   This adds `app.py`, `settings.py`, `.env`, and empty directories for services,
+   tasks, and models. Existing files are never overwritten (pass `--force` to
+   replace them). Pass `singularity new <name>` to override the project name used
+   in generated files.
 
 3. **Configure your environment**
 
@@ -150,7 +159,7 @@ After installing `singularity-fm`, the `singularity` CLI is available:
 
 | Command | Purpose |
 |---|---|
-| `singularity new <name>` | Scaffold a new project |
+| `singularity new [name]` | Scaffold framework files into the current directory |
 | `singularity dev` | Start dev server with hot reload |
 | `singularity generate service <name>` | Generate service boilerplate |
 | `singularity generate task <name>` | Generate task boilerplate |

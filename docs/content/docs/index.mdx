@@ -122,14 +122,17 @@ flowchart TB
 
 ## Quick Start
 
-Get a running development server in four commands:
+Get a running development server in five commands:
 
 ```bash
-pip install singularity-fm
-singularity new my-project
-cd my-project
-singularity dev
+mkdir my-project && cd my-project
+uv init && uv add singularity-fm
+uv run singularity new
+uv run singularity dev
 ```
+
+(`singularity new` scaffolds into the current directory — Singularity must already
+be installed, so the project folder and Python env are expected to exist.)
 
 The API will be available at `http://localhost:8000` and the interactive Swagger docs at `http://localhost:8000/docs`.
 
