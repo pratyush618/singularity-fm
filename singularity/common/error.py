@@ -1,12 +1,14 @@
 """Common error handling module."""
 
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy.exc import SQLAlchemyError
 
 from .logger import log
+
+if TYPE_CHECKING:
+  from sqlalchemy.exc import SQLAlchemyError
 
 
 class BaseCustomError(Exception):
@@ -28,7 +30,7 @@ class BaseCustomError(Exception):
 class DatabaseError(BaseCustomError):
   """Database related errors."""
 
-  def __init__(self, message: str, original_error: Optional[SQLAlchemyError] = None, details: Optional[Dict[str, Any]] = None):
+  def __init__(self, message: str, original_error: Optional["SQLAlchemyError"] = None, details: Optional[Dict[str, Any]] = None):
     super().__init__(
       message=message,
       error_code="DATABASE_ERROR",
@@ -86,11 +88,14 @@ def handle_exception(error: Exception) -> BaseCustomError:
   """Convert various exceptions to BaseCustomError."""
   if isinstance(error, BaseCustomError):
     return error
-  elif isinstance(error, SQLAlchemyError):
+  try:
+    from sqlalchemy.exc import SQLAlchemyError
+  except ImportError:
+    SQLAlchemyError = ()  # type: ignore[assignment,misc]
+  if isinstance(error, SQLAlchemyError):
     return DatabaseError(message="Database operation failed", original_error=error)
-  elif isinstance(error, ValidationError):
+  if isinstance(error, ValidationError):
     return ValidationCustomError(message="Validation failed", original_error=error)
-  elif isinstance(error, HTTPException):
+  if isinstance(error, HTTPException):
     return BaseCustomError(message=error.detail, error_code="HTTP_ERROR", status_code=error.status_code)
-  else:
-    return BaseCustomError(message="Internal server error", error_code="INTERNAL_SERVER_ERROR")
+  return BaseCustomError(message="Internal server error", error_code="INTERNAL_SERVER_ERROR")
