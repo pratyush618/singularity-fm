@@ -859,7 +859,7 @@ def _execute_method_call(raw: str, client, available_methods: list) -> None:
   "--output",
   "-o",
   default=None,
-  help="Output file path (default: src/microservices/__base/rpc/stubs.py)",
+  help="Output file path (default: microservices/__base/rpc/stubs.py)",
 )
 def stubs(output: str | None):
   """

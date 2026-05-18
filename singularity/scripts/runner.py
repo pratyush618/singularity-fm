@@ -25,7 +25,7 @@ class ScriptRunner:
   Supports both auto-run functionality and manual script execution.
   """
 
-  def __init__(self, scripts_directory: str = "src/scripts/executable"):
+  def __init__(self, scripts_directory: str = "scripts/executable"):
     """
     Initialize the script runner.
 
@@ -519,7 +519,7 @@ class ScriptRunner:
 
 
 # Convenience function for application startup
-async def run_startup_scripts(scripts_directory: str = "src/scripts/executable") -> None:
+async def run_startup_scripts(scripts_directory: str = "scripts/executable") -> None:
   """
   Convenience function to run all auto-run scripts during application startup.
   Uses PostgreSQL advisory locks to ensure only one worker process executes scripts
