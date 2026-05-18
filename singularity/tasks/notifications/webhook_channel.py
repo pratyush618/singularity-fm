@@ -17,9 +17,10 @@ Usage:
 """
 
 import json
-import requests
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional
+
+import httpx
 
 from singularity.common import logger
 from . import NotificationChannel
@@ -103,7 +104,7 @@ class WebhookChannel(NotificationChannel):
     request_headers.update(config.headers)
 
     try:
-      response = requests.request(
+      response = httpx.request(
         method=config.method,
         url=config.url,
         json=payload,
@@ -117,8 +118,6 @@ class WebhookChannel(NotificationChannel):
           status_code=response.status_code,
           url=config.url,
         )
-    except ImportError:
-      logger.error("'requests' package is required for webhook notifications. Install with: pip install requests")
     except Exception as e:
       logger.error(
         "Webhook notification failed",
