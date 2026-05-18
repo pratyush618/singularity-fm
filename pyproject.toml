@@ -47,6 +47,12 @@ tasks = [
     "celery-redbeat>=2.3.3",
     "redis>=7.1.1",
 ]
+mongo = [
+    # PyMongo 4.9 ships the GA AsyncMongoClient that supersedes Motor (EOL May 2027).
+    "pymongo>=4.9.0",
+    # Beanie is a Pydantic v2 ODM on top of Async PyMongo.
+    "beanie>=1.27.0",
+]
 auth = [
     "pyjwt[crypto]>=2.11.0",
 ]
@@ -59,6 +65,8 @@ all = [
     "celery[redis]>=5.3.1",
     "celery-redbeat>=2.3.3",
     "redis>=7.1.1",
+    "pymongo>=4.9.0",
+    "beanie>=1.27.0",
     "pyjwt[crypto]>=2.11.0",
     "textual>=1.0",
 ]
@@ -75,6 +83,8 @@ dev = [
     "celery[redis]>=5.3.1",
     "celery-redbeat>=2.3.3",
     "redis>=7.1.1",
+    "pymongo>=4.9.0",
+    "beanie>=1.27.0",
     "pyjwt[crypto]>=2.11.0",
     "mypy>=1.19.1",
     "nox>=2025.5.1",

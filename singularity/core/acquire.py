@@ -30,7 +30,7 @@ class Acquire:
     # Optional: database (requires [db] extra)
     self.db_session: Any | None
     try:
-      from singularity.db.engine import get_async_session
+      from singularity.db.postgres.engine import get_async_session
     except ImportError:
       self.db_session = None
     else:
@@ -45,6 +45,18 @@ class Acquire:
     else:
       self.tasks = TaskRunner(tasks_dir=tasks_dir)
       self.tasks.discover_tasks()
+
+    # Optional: MongoDB (requires [mongo] extra + MONGO_URL configured)
+    self.mongo: Any | None
+    try:
+      from singularity.db.mongo.engine import get_mongo_database
+    except ImportError:
+      self.mongo = None
+    else:
+      if self.settings.mongo_url and self.settings.mongo_db_name:
+        self.mongo = get_mongo_database()
+      else:
+        self.mongo = None
 
     # Auto-discover schemas and services from the project
     self.schemas = self._register_schemas(services_dir)
