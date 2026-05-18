@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Base script interface for standardizing script development.
 Provides a simple, generic architecture for script execution, tracking, and management.

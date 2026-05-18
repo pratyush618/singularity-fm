@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Script runner utility for discovering and executing auto-run scripts.
 This module provides functionality to automatically run scripts marked with auto_run=True

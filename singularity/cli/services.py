@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 CLI for managing Singularity services.
 List, create, delete, enable, and inspect services.

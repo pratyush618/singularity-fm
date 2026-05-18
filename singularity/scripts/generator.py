@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 CLI tool for creating new scripts with proper boilerplate code.
 Generates scripts that follow the BaseScript architecture pattern.

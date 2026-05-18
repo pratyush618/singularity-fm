@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 CLI for managing and executing background tasks.
 Exposes TaskRunner functionality via command line.
