@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@theme {
+  --color-fd-primary: oklch(0.61 0.13 145);
+  --color-fd-primary-foreground: oklch(0.98 0.005 145);
+}
+
+:root {
+  --singularity-accent: #2e7d32;
+}
+
+.dark {
+  --singularity-accent: #81c784;
+}
