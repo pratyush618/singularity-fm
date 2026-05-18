@@ -9,6 +9,7 @@ import inspect
 import json
 import os
 import sys
+from typing import Any
 
 import click
 
@@ -827,7 +828,12 @@ def _execute_method_call(raw: str, client, available_methods: list) -> None:
   # Evaluate arguments
   try:
     args = [ast.literal_eval(arg) for arg in call_node.args]
-    kwargs = {kw.arg: ast.literal_eval(kw.value) for kw in call_node.keywords}
+    kwargs: dict[str, Any] = {}
+    for kw in call_node.keywords:
+      if kw.arg is None:
+        click.echo("    Inline **unpacking is not supported; pass each keyword explicitly.")
+        return
+      kwargs[kw.arg] = ast.literal_eval(kw.value)
   except (ValueError, TypeError) as e:
     click.echo(f"    Could not parse arguments: {e}")
     return
