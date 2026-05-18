@@ -1,6 +1,11 @@
 """Singularity — convention-based FastAPI microservices framework."""
 
-__version__ = "0.1.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+  __version__ = version("singularity-fm")
+except PackageNotFoundError:  # source checkout / not installed
+  __version__ = "0.0.0+unknown"
 
 # App
 from singularity.app import Singularity
