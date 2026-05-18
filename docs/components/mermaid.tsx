@@ -40,6 +40,7 @@ export function Mermaid({ chart }: { chart: string }) {
     <div
       ref={ref}
       className="my-6 overflow-x-auto rounded-lg border border-fd-border bg-fd-card p-4"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid emits trusted SVG markup
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

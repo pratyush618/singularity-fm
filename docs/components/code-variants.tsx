@@ -46,7 +46,7 @@ export function CodeVariants({ variants }: { variants: Variant[] }) {
             const isHighlight = highlight.has(lineNum);
             return (
               <span
-                key={idx}
+                key={`${active}-${lineNum}`}
                 className={`flex ${isHighlight ? "bg-fd-primary/10" : ""}`}
               >
                 <span className="select-none px-3 py-0.5 text-right text-fd-muted-foreground/60 tabular-nums">

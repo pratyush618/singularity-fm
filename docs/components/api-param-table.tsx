@@ -17,17 +17,11 @@ export function APIParamTable({ params }: { params: Param[] }) {
           >
             <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <code className="font-mono text-fd-foreground">{p.name}</code>
-              <span
-                className={`text-xs ${
-                  required ? "text-red-500" : "text-fd-muted-foreground"
-                }`}
-              >
+              <span className={`text-xs ${required ? "text-red-500" : "text-fd-muted-foreground"}`}>
                 {p.type}
               </span>
               {p.default && !required && (
-                <span className="text-xs text-fd-muted-foreground">
-                  = {p.default}
-                </span>
+                <span className="text-xs text-fd-muted-foreground">= {p.default}</span>
               )}
               {required && (
                 <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-red-500">

@@ -3,13 +3,7 @@ interface Row {
   values: string[];
 }
 
-export function ConfigMatrix({
-  columns,
-  rows,
-}: {
-  columns: string[];
-  rows: Row[];
-}) {
+export function ConfigMatrix({ columns, rows }: { columns: string[]; rows: Row[] }) {
   return (
     <div className="my-4 overflow-x-auto rounded-md border border-fd-border">
       <table className="w-full text-sm">
@@ -17,10 +11,7 @@ export function ConfigMatrix({
           <tr>
             <th className="px-3 py-2 text-left font-medium" />
             {columns.map((c) => (
-              <th
-                key={c}
-                className="px-3 py-2 text-left font-medium text-fd-foreground"
-              >
+              <th key={c} className="px-3 py-2 text-left font-medium text-fd-foreground">
                 {c}
               </th>
             ))}
@@ -30,22 +21,15 @@ export function ConfigMatrix({
           {rows.map((row) => {
             const allSame = row.values.every((v) => v === row.values[0]);
             return (
-              <tr
-                key={row.label}
-                className="border-t border-fd-border"
-              >
-                <td className="px-3 py-2 font-mono text-fd-muted-foreground">
-                  {row.label}
-                </td>
+              <tr key={row.label} className="border-t border-fd-border">
+                <td className="px-3 py-2 font-mono text-fd-muted-foreground">{row.label}</td>
                 {row.values.map((val, i) => {
                   const different = !allSame && val !== row.values[0];
                   return (
                     <td
-                      key={i}
+                      key={`${row.label}-${columns[i] ?? i}`}
                       className={`px-3 py-2 ${
-                        different
-                          ? "font-medium text-fd-primary"
-                          : "text-fd-foreground"
+                        different ? "font-medium text-fd-primary" : "text-fd-foreground"
                       }`}
                     >
                       {val}

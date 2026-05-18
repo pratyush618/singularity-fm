@@ -1,5 +1,5 @@
 import { defineConfig, defineDocs } from "fumadocs-mdx/config";
-import type { Root, Code, Parent } from "mdast";
+import type { Code, Parent, Root } from "mdast";
 import type { MdxJsxFlowElement } from "mdast-util-mdx-jsx";
 
 export const { docs, meta } = defineDocs({
