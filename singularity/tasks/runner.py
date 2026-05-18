@@ -85,8 +85,7 @@ class TaskRunner:
     if self._tasks_dir:
       executable_dir = self._tasks_dir
     else:
-      tasks_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-      executable_dir = os.path.join(tasks_dir, "executable")
+      executable_dir = os.path.join(os.getcwd(), "tasks", "executable")
 
     if not os.path.isdir(executable_dir):
       logger.warning("No tasks/executable/ directory found, skipping task discovery")
