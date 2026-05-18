@@ -83,9 +83,28 @@ Every script extends `BaseScript` and implements at least the `execute()` method
 
 | Method | Required | Description |
 |--------|----------|-------------|
-| `execute(db)` | Yes | Main script logic. Receives an `AsyncSession`. |
+| `execute(db)` | Yes | Main script logic. `db` is whatever handle the active tracker yields (see *Tracker backends* below). |
 | `rollback(db)` | No | Undo changes made by `execute()`. |
 | `verify(db)` | No | Return `True` if execution was successful. Defaults to `True`. |
+
+### Tracker Backends
+
+Execution state lives in a pluggable tracker — every backend implements the
+`ScriptTracker` protocol from `singularity.scripts.trackers`:
+
+| Backend | `db` handle passed to `execute()` | Extra required | Auto-selected when |
+|---|---|---|---|
+| **Postgres** *(default)* | `sqlalchemy.ext.asyncio.AsyncSession` | `[db]` | `[db]` installed |
+| **Mongo** | `pymongo.asynchronous.database.AsyncDatabase` | `[mongo]` | `MONGO_URL` + `MONGO_DB_NAME` set |
+| **Noop** | `None` | — | neither extra installed |
+
+The default is automatic. Pin one explicitly by setting `tracker_backend = "mongo"`
+on a subclass, or by passing a `tracker=` instance to `super().__init__()`.
+
+All backends use a `script_run_tracker` table/collection and share the same
+schema: `{script_name, status, error_message, content_hash, updated_at}`. The
+runner's `history`, `sync-hashes`, and `startup` commands work uniformly
+regardless of which backend is active.
 
 ---
 

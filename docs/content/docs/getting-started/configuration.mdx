@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     celery_result_backend: str = "redis://localhost:6379/0"
     jwt_secret: str = "dummy_value"
     rpc_base_url: str = "http://localhost:8000"
+    # MongoDB (requires the [mongo] extra). Both are None unless configured.
+    mongo_url: str | None = None
+    mongo_db_name: str | None = None
 
     class Config:
         """Config class."""
