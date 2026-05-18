@@ -1,0 +1,4 @@
+{
+  "title": "Architecture",
+  "pages": ["overview", "dependency-injection", "database-and-migrations", "middleware-and-security"]
+}

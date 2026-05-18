@@ -1,0 +1,142 @@
+---
+title: Singularity
+description: A production-ready, modular Python backend framework built with FastAPI, Celery, SQLAlchemy, and Redis. Designed for scalability, maintainability, and developer experience.
+---
+
+Convention-based FastAPI microservices framework. Build scalable APIs with
+auto-discovered services, hooks, caching, inter-service RPC, and background
+tasks — `pip install singularity-fm` and go.
+
+## Why Singularity?
+
+Singularity gives you a fully wired backend skeleton so you can focus on business logic instead of plumbing. Every module -- services, tasks, scripts, RPC, webhooks -- follows the same conventions and is automatically discovered at startup.
+
+<Cards>
+  <Card title="Modular Services" href="/docs/guides/services">
+    Self-contained business logic modules in `services/`. Auto-discovered by the Manager, injected with dependencies, and exposed as REST endpoints -- no manual registration required.
+  </Card>
+  <Card title="Inter-Service RPC" href="/docs/guides/rpc">
+    Call any service method from any other service via `rpc("caller").target.method()`. Supports blacklist enforcement, local dispatch, and Redis-backed remote discovery with heartbeat.
+  </Card>
+  <Card title="Background Tasks" href="/docs/guides/background-tasks">
+    Decorator-based task system powered by Celery and Redis. Define tasks with `@task`, attach notification channels (log, webhook, WebSocket, callback), and submit from any service.
+  </Card>
+  <Card title="Webhook Receivers" href="/docs/guides/webhooks">
+    Build webhook endpoints with the `BaseWebhook` class. Signature verification, event-type routing, and handler dispatch are handled for you -- just implement your business logic.
+  </Card>
+  <Card title="CLI Tooling" href="/docs/guides/cli">
+    Unified `singularity` CLI for scaffolding projects, generating services and tasks, and running the dev server. `singularity new`, `singularity generate`, `singularity dev`.
+  </Card>
+  <Card title="Dependency Injection" href="/docs/architecture/dependency-injection">
+    The `Acquire` container provides every service with access to the database session, settings, task runner, WebSocket manager, cache, and more. No globals, no singletons scattered across modules.
+  </Card>
+</Cards>
+
+---
+
+## Architecture
+
+Singularity follows a **modular monolith** pattern. The application core consists of a FastAPI app, a Service Manager that handles auto-discovery and dependency injection, an RPC registry for inter-service communication, and a task runner for background work. External infrastructure (PostgreSQL, Redis, Celery workers) is accessed through well-defined boundaries.
+
+```mermaid
+---
+config:
+  layout: elk
+  theme: dark
+  themeVariables:
+    primaryColor: '#1f1f1f'
+    edgeLabelBackground: '#1f1f1f'
+    mainBkg: '#121212'
+    clusterBkg: '#1a1a1a'
+    clusterBorder: '#333333'
+    lineColor: '#e0e0e0'
+---
+flowchart TB
+ subgraph ClientLayer["External Access"]
+        Client(["Client / Browser"])
+        WebhookSrc(["Webhook Provider"])
+  end
+ subgraph Services["Domain Services"]
+    direction LR
+        ServiceA["User Service"]
+        MoreServices["..."]
+        ServiceB["Payment Service"]
+        WebhookSvc["Webhook Service"]
+  end
+ subgraph AppCore["Application Core"]
+    direction TB
+        API["FastAPI App"]
+        Manager["Service Manager"]
+        Services
+        RPC["RPC Registry"]
+        Tasks["Task Runner"]
+  end
+ subgraph Infra["Infrastructure"]
+    direction TB
+        DB[("PostgreSQL")]
+        Redis[("Redis")]
+        Worker["Celery Worker"]
+  end
+    Client -- HTTP / WebSocket --> API
+    WebhookSrc -- POST Event --> API
+    API -- Route --> Manager
+    CLI["CLI Tools"] -. Manage .-> Manager
+    Manager -- Inject --> ServiceA & ServiceB & WebhookSvc & Tasks
+    Manager -. Any # of Services .-> MoreServices
+    ServiceA <-- RPC Call --> RPC
+    ServiceB <-- RPC Call --> RPC
+    RPC -- Heartbeat / Publish --> Redis
+    RPC <-. HTTP Discovery .-> Remote(["Remote Microservice"])
+    ServiceA -- SQL Query --> DB
+    ServiceB -- SQL Query --> DB
+    Tasks -- Push Job --> Redis
+    Redis -- Consume --> Worker
+    Worker -. Async Result .-> Redis
+    Redis -. Pub/Sub Notify .-> API
+
+     Client:::client
+     WebhookSrc:::client
+     ServiceA:::app
+     MoreServices:::placeholder
+     ServiceB:::app
+     WebhookSvc:::app
+     API:::app
+     Manager:::app
+     RPC:::rpc
+     Tasks:::app
+     DB:::infra
+     Redis:::infra
+     Worker:::worker
+     CLI:::cli
+     Remote:::rpc
+    classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px
+    classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px
+    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px
+    classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px
+    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px
+    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px
+    classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5
+```
+
+---
+
+## Quick Start
+
+Get a running development server in four commands:
+
+```bash
+pip install singularity-fm
+singularity new my-project
+cd my-project
+singularity dev
+```
+
+The API will be available at `http://localhost:8000` and the interactive Swagger docs at `http://localhost:8000/docs`.
+
+From here, scaffold your first service:
+
+```bash
+singularity generate service users
+```
+
+Read the [Installation guide](/getting-started/installation/) for detailed setup instructions, or jump to [Project Structure](/getting-started/project-structure/) to understand how the codebase is organized.
