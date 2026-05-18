@@ -45,7 +45,7 @@ class BaseScript(ABC):
 
   def __init__(
     self,
-    script_name: str,
+    script_name: Optional[str] = None,
     auto_run: bool = False,
     rerun: bool = False,
     deprecated: bool = False,
@@ -56,13 +56,13 @@ class BaseScript(ABC):
     Initialize the script with a unique name and auto-run configuration.
 
     Args:
-        script_name: Unique identifier for the script
+        script_name: Unique identifier for the script. Defaults to the class name.
         auto_run: Whether this script should run automatically on app startup (default: False)
         rerun: Whether to force rerun even if already executed successfully (default: False)
         deprecated: Whether this script is deprecated (default: False)
         affected_tables: List of tables modified by this script (default: None)
     """
-    self.script_name = script_name
+    self.script_name = script_name or self.__class__.__name__
     self.auto_run = auto_run
     self.rerun = rerun
     self.deprecated = deprecated
