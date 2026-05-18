@@ -2,7 +2,6 @@
 RPC Registry for service discovery.
 """
 
-import asyncio
 from contextlib import asynccontextmanager
 import inspect
 import json
@@ -109,7 +108,7 @@ class RPCRegistry:
         params=params,
         return_type=return_type,
         description=description,
-        is_async=asyncio.iscoroutinefunction(method),
+        is_async=inspect.iscoroutinefunction(method),
         http_method=http_method,
         sub_path=sub_path,
       )
