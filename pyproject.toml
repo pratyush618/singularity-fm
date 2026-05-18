@@ -4,6 +4,21 @@ version = "0.1.0"
 description = "Convention-based FastAPI microservices framework"
 readme = "README.md"
 requires-python = ">=3.12"
+license = { file = "LICENSE" }
+authors = [{ name = "Pratyush Sharma", email = "shubham@nixet.tech" }]
+keywords = ["fastapi", "microservices", "framework", "rpc", "celery"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Typing :: Typed",
+]
 dependencies = [
     "click>=8.1.7",
     "fastapi[standard]>=0.128.6",
@@ -13,6 +28,12 @@ dependencies = [
     "python-dotenv>=1.0",
     "rich>=13.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/pratyush618/singularity-fm"
+Repository = "https://github.com/pratyush618/singularity-fm"
+Issues = "https://github.com/pratyush618/singularity-fm/issues"
+Documentation = "https://singularity-fm.vercel.app"
 
 [project.optional-dependencies]
 db = [
@@ -74,7 +95,7 @@ build-backend = "hatchling.build"
 package = true
 
 [tool.hatch.build]
-include = ["singularity/**"]
+include = ["singularity/**", "singularity/py.typed"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["singularity"]
