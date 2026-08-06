@@ -1,9 +1,11 @@
 import "./global.css";
 import { RootProvider } from "fumadocs-ui/provider";
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { withBasePath } from "@/lib/site";
+import { siteUrl, withBasePath } from "@/lib/site";
 
-export const metadata = {
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     template: "%s | Singularity",
     default: "Singularity — convention-based FastAPI microservices framework",
