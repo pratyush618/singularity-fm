@@ -1,0 +1,108 @@
+name: Docs
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+# One-time setup before this workflow can deploy:
+#   1. Settings -> Pages -> Build and deployment -> Source: "GitHub Actions"
+#   2. Settings -> Pages -> Custom domain: singularity.byteveda.org
+#      (plus a DNS CNAME singularity -> pratyush618.github.io), then
+#      tick "Enforce HTTPS" once the certificate is issued.
+#   docs/public/CNAME carries the same domain into the published artifact.
+#
+# NEXT_PUBLIC_SITE_URL is the single knob for the deployment target: the
+# canonical URL (metadata, sitemap, robots) and the Next.js basePath are
+# both derived from it. A bare domain means basePath is empty; a project
+# URL like https://<user>.github.io/<repo> would set it automatically.
+
+env:
+  NEXT_PUBLIC_SITE_URL: https://singularity.byteveda.org
+  NEXT_TELEMETRY_DISABLED: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  # Never cancel an in-flight deployment — a half-published site is worse
+  # than a stale one.
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: docs
+
+jobs:
+  build:
+    name: Build static export
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      # pnpm version comes from `packageManager` in docs/package.json.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: docs/package.json
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: docs/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Restore Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: docs/.next/cache
+          # Exact key is per-commit so every run saves a fresh entry; the
+          # prefix key restores the previous build's cache for reuse.
+          key: next-${{ hashFiles('docs/pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: |
+            next-${{ hashFiles('docs/pnpm-lock.yaml') }}-
+      - name: Lint
+        run: pnpm lint
+      - name: Type-check
+        run: pnpm typecheck
+      - name: Build static export
+        run: pnpm build
+      - name: Verify export output
+        # Catch a silently-empty or misconfigured export before it is
+        # published over a working site.
+        run: |
+          for f in index.html 404.html static.json sitemap.xml robots.txt CNAME docs/index.html; do
+            [ -s "out/$f" ] || { echo "::error::missing or empty out/$f"; exit 1; }
+          done
+          grep -q "${NEXT_PUBLIC_SITE_URL}" out/sitemap.xml \
+            || { echo "::error::sitemap.xml does not use ${NEXT_PUBLIC_SITE_URL}"; exit 1; }
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs/out
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write      # publish the Pages deployment
+      id-token: write   # OIDC token the Pages deployment verifies
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

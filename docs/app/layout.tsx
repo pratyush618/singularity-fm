@@ -1,8 +1,11 @@
 import "./global.css";
 import { RootProvider } from "fumadocs-ui/provider";
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { siteUrl, withBasePath } from "@/lib/site";
 
-export const metadata = {
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: {
     template: "%s | Singularity",
     default: "Singularity — convention-based FastAPI microservices framework",
@@ -15,7 +18,14 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="flex min-h-screen flex-col">
-        <RootProvider>{children}</RootProvider>
+        <RootProvider
+          // Static export has no search API route to call — query the
+          // prebuilt index from app/static.json instead. `fetch` is not
+          // basePath-aware, so the prefix is applied explicitly.
+          search={{ options: { type: "static", api: withBasePath("/static.json") } }}
+        >
+          {children}
+        </RootProvider>
       </body>
     </html>
   );

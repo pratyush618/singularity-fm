@@ -33,7 +33,7 @@ dependencies = [
 Homepage = "https://github.com/pratyush618/singularity-fm"
 Repository = "https://github.com/pratyush618/singularity-fm"
 Issues = "https://github.com/pratyush618/singularity-fm/issues"
-Documentation = "https://singularity-fm.vercel.app"
+Documentation = "https://singularity.byteveda.org"
 
 [project.optional-dependencies]
 sql = [
