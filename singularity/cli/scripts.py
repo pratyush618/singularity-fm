@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Unified CLI for Singularity script management.
 This exposes the functionality of bin/scripts via a Python entry point.

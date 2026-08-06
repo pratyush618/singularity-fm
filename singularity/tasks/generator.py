@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 CLI tool for creating new tasks with proper boilerplate code.
 Generates tasks that follow the standard pattern.

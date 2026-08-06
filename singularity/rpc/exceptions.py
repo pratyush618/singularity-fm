@@ -39,7 +39,7 @@ class RPCServiceNotFound(RPCError):
   @property
   def hint(self) -> str:
     return (
-      f"1. Check that src/services/{self.service}/ exists\n"
+      f"1. Check that services/{self.service}/ exists\n"
       f"2. Check .services_disabled (service may be disabled)\n"
       f"3. Ensure rpc_exposed = True is set on the class\n"
       f"\n"

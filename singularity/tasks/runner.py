@@ -1,7 +1,7 @@
 """
 Task runner for auto-discovery, registration, and execution of tasks.
 
-The TaskRunner scans src/tasks/ for @task-decorated functions, registers
+The TaskRunner scans tasks/ for @task-decorated functions, registers
 them as Celery tasks, and provides a submit() method for the service layer.
 """
 
@@ -66,7 +66,7 @@ class TaskRunner:
     self._notification_registry.register(name, channel)
 
   def discover_tasks(self, register: bool = True) -> Dict[str, TaskWrapper]:
-    """Discover all @task-decorated functions in src/tasks/executable/.
+    """Discover all @task-decorated functions in tasks/executable/.
 
     Supports two task structures:
       1. Single-file: executable/my_task.py
@@ -85,8 +85,7 @@ class TaskRunner:
     if self._tasks_dir:
       executable_dir = self._tasks_dir
     else:
-      tasks_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-      executable_dir = os.path.join(tasks_dir, "executable")
+      executable_dir = os.path.join(os.getcwd(), "tasks", "executable")
 
     if not os.path.isdir(executable_dir):
       logger.warning("No tasks/executable/ directory found, skipping task discovery")

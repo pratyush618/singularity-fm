@@ -16,6 +16,7 @@ class TestAcquire:
   def __init__(self, settings: dict[str, Any] | None = None, **overrides: Any):
     self.settings = SimpleNamespace(**(settings or {}))
     self.db_session = AsyncMock()
+    self.mongo = AsyncMock()
     self.logger = MagicMock()
     self.cache = MagicMock()
     self.deps_cache = MagicMock()

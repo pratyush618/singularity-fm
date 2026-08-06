@@ -1,0 +1,144 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+*"
+
+# One-time setup on PyPI before this workflow can publish:
+#   https://pypi.org/manage/account/publishing/
+#     Owner:       pratyush618
+#     Repository:  singularity-fm
+#     Workflow:    release.yml
+#     Environment: pypi
+# Trusted Publishing means no long-lived API tokens — PyPI verifies a
+# short-lived OIDC token minted by GitHub Actions for this exact job.
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build distribution
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/python-setup
+        with:
+          sync: "false"
+      - name: Resolve version from tag
+        id: tag
+        run: echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+      - name: Verify tag matches pyproject version
+        run: |
+          PY_VERSION=$(uv run python -c "import tomllib, pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          if [ "$PY_VERSION" != "${{ steps.tag.outputs.version }}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match pyproject version ${PY_VERSION}"
+            exit 1
+          fi
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Validate distribution metadata
+        run: uv run --with twine twine check --strict dist/*
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  verify:
+    name: Verify wheel ${{ matrix.os }} / py${{ matrix.python-version }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.12", "3.13"]
+    steps:
+      - name: Download built distribution
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install built wheel
+        shell: bash
+        run: "pip install --only-binary=:all: dist/*.whl"
+      - name: Smoke-test installed wheel
+        shell: bash
+        run: |
+          cd "${RUNNER_TEMP}"
+          python -c "import singularity; print(singularity.__version__)"
+          singularity --help
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/singularity-fm
+    # Per PyPA guidance, scope these write permissions to the publishing
+    # job only. Build runs with read-only contents.
+    permissions:
+      id-token: write       # OIDC token for Trusted Publishing
+      attestations: write   # PEP 740 / SLSA build provenance
+      contents: read
+    steps:
+      - name: Download built distribution
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Generate SLSA build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/*"
+      - name: Publish to PyPI (Trusted Publishing)
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          attestations: true
+
+  github-release:
+    name: Create GitHub release
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Download built distribution
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Extract release notes from CHANGELOG
+        run: |
+          VERSION="${GITHUB_REF_NAME}"
+          awk -v v="$VERSION" '
+            BEGIN { capture = 0 }
+            /^## \[/ {
+              if (capture) exit
+              if ($0 ~ "\\[" v "\\]") { capture = 1; next }
+            }
+            capture { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Release ${VERSION}" > release-notes.md
+          fi
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --notes-file release-notes.md

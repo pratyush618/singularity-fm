@@ -1,12 +1,15 @@
 """Common error handling module."""
 
-from typing import Any, Dict, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy.exc import SQLAlchemyError
 
 from .logger import log
+
+if TYPE_CHECKING:
+  from pymongo.errors import PyMongoError
+  from sqlalchemy.exc import SQLAlchemyError
 
 
 class BaseCustomError(Exception):
@@ -28,7 +31,7 @@ class BaseCustomError(Exception):
 class DatabaseError(BaseCustomError):
   """Database related errors."""
 
-  def __init__(self, message: str, original_error: Optional[SQLAlchemyError] = None, details: Optional[Dict[str, Any]] = None):
+  def __init__(self, message: str, original_error: Optional["SQLAlchemyError"] = None, details: Optional[Dict[str, Any]] = None):
     super().__init__(
       message=message,
       error_code="DATABASE_ERROR",
@@ -42,6 +45,31 @@ class DatabaseError(BaseCustomError):
       "1. Check your database connection string in settings\n"
       "2. Ensure the database server is running\n"
       "3. Check that migrations are up to date: scripts startup"
+    )
+
+
+class MongoError(BaseCustomError):
+  """MongoDB related errors."""
+
+  def __init__(
+    self,
+    message: str,
+    original_error: Optional["PyMongoError"] = None,
+    details: Optional[Dict[str, Any]] = None,
+  ):
+    super().__init__(
+      message=message,
+      error_code="MONGO_ERROR",
+      status_code=500,
+      details={"original_error": str(original_error) if original_error else None, **(details or {})},
+    )
+
+  @property
+  def hint(self) -> str:
+    return (
+      "1. Check MONGO_URL and MONGO_DB_NAME in your environment / .env\n"
+      "2. Ensure the MongoDB server is reachable (mongosh / ping)\n"
+      "3. Confirm Beanie document models are listed in init_beanie()"
     )
 
 
@@ -86,11 +114,20 @@ def handle_exception(error: Exception) -> BaseCustomError:
   """Convert various exceptions to BaseCustomError."""
   if isinstance(error, BaseCustomError):
     return error
-  elif isinstance(error, SQLAlchemyError):
+  try:
+    from sqlalchemy.exc import SQLAlchemyError
+  except ImportError:
+    SQLAlchemyError = ()  # type: ignore[assignment,misc]
+  if isinstance(error, SQLAlchemyError):
     return DatabaseError(message="Database operation failed", original_error=error)
-  elif isinstance(error, ValidationError):
+  try:
+    from pymongo.errors import PyMongoError
+  except ImportError:
+    PyMongoError = ()  # type: ignore[assignment,misc]
+  if isinstance(error, PyMongoError):
+    return MongoError(message="MongoDB operation failed", original_error=error)
+  if isinstance(error, ValidationError):
     return ValidationCustomError(message="Validation failed", original_error=error)
-  elif isinstance(error, HTTPException):
+  if isinstance(error, HTTPException):
     return BaseCustomError(message=error.detail, error_code="HTTP_ERROR", status_code=error.status_code)
-  else:
-    return BaseCustomError(message="Internal server error", error_code="INTERNAL_SERVER_ERROR")
+  return BaseCustomError(message="Internal server error", error_code="INTERNAL_SERVER_ERROR")

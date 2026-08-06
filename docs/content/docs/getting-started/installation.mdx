@@ -1,0 +1,178 @@
+---
+title: Installation
+description: Step-by-step guide to installing Singularity, configuring your environment, and running the development and production servers.
+---
+
+
+## Prerequisites
+
+Before you begin, make sure you have the following installed on your system:
+
+| Requirement | Version | Purpose |
+|---|---|---|
+| **Python** | 3.12+ | Runtime for the application and all CLI tools |
+| **uv** | Latest | Fast Python package manager (replaces pip/poetry) |
+| **Redis** | 6.0+ | Message broker for Celery tasks, RPC heartbeat, and Pub/Sub |
+| **PostgreSQL** | 14+ | Primary database (optional for simple demos -- a dummy URL is provided by default) |
+
+### Installing uv
+
+If you do not have `uv` installed yet, you can install it with a single command:
+
+<Tabs items={["macOS / Linux", "Windows", "pip"]}>
+  <Tab value="macOS / Linux">
+    ```bash
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    ```
+  </Tab>
+  <Tab value="Windows">
+    ```bash
+    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+    ```
+  </Tab>
+  <Tab value="pip">
+    ```bash
+    pip install uv
+    ```
+  </Tab>
+</Tabs>
+
+---
+
+## Installation
+
+<Steps>
+
+1. **Install Singularity**
+
+   ```bash
+   pip install singularity-fm
+   ```
+
+   Or with extras:
+
+   ```bash
+   pip install singularity-fm[sql,tasks]   # SQL + background tasks
+   pip install singularity-fm[mongo]       # MongoDB (Async PyMongo + Beanie)
+   pip install singularity-fm[all]         # Everything
+   ```
+
+2. **Scaffold the project**
+
+   Singularity must already be installed (step 1), so the project directory and
+   Python environment already exist. `singularity new` lays the framework files
+   into the **current directory** — it does not create a new folder:
+
+   ```bash
+   mkdir my-project && cd my-project
+   uv init                       # or any tool that creates a Python env
+   uv add singularity-fm[sql,tasks]
+   uv run singularity new        # name defaults to the directory's name
+   ```
+
+   This adds `app.py`, `settings.py`, `.env`, and empty directories for services,
+   tasks, and models. Existing files are never overwritten (pass `--force` to
+   replace them). Pass `singularity new <name>` to override the project name used
+   in generated files.
+
+3. **Configure your environment**
+
+   Edit `.env` to match your local infrastructure:
+
+   ```bash
+   ENVIRONMENT=dev
+   DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/my_project
+   CELERY_BROKER_URL=redis://localhost:6379/0
+   CELERY_RESULT_BACKEND=redis://localhost:6379/0
+   JWT_SECRET=your-secret-key
+   RPC_BASE_URL=http://localhost:8000
+   ```
+
+   See the [Configuration](/getting-started/configuration/) page for a complete list of all environment variables.
+
+4. **Generate your first service**
+
+   ```bash
+   singularity generate service users
+   ```
+
+5. **Start the dev server**
+
+   ```bash
+   singularity dev
+   ```
+
+   Open `http://localhost:8000/docs` to see your service in the Swagger UI.
+
+</Steps>
+
+---
+
+## Running the Server
+
+### Development Mode
+
+Development mode uses **Uvicorn** with hot reload:
+
+```bash
+singularity dev
+```
+
+Options:
+
+```bash
+singularity dev --port 3000             # Custom port
+singularity dev --no-heartbeat          # Disable RPC heartbeat (no Redis needed)
+```
+
+### Production Mode
+
+Use **Gunicorn** with Uvicorn workers:
+
+```bash
+gunicorn app:app.fastapi \
+  --worker-class uvicorn.workers.UvicornWorker \
+  --bind 0.0.0.0:8000 \
+  --workers 4
+```
+
+---
+
+## Verifying the Installation
+
+Once the server is running, verify it is responding correctly:
+
+```bash
+# Open the interactive API docs in your browser
+curl http://localhost:8000/docs
+
+# Check the RPC spec endpoint (returns the registry of all RPC-exposed services)
+curl http://localhost:8000/_rpc/spec
+```
+
+You can also open `http://localhost:8000/docs` in your browser to see the Swagger UI with all auto-discovered service routes.
+
+---
+
+## CLI Commands
+
+After installing `singularity-fm`, the `singularity` CLI is available:
+
+| Command | Purpose |
+|---|---|
+| `singularity new [name]` | Scaffold framework files into the current directory |
+| `singularity dev` | Start dev server with hot reload |
+| `singularity generate service <name>` | Generate service boilerplate |
+| `singularity generate task <name>` | Generate task boilerplate |
+
+```bash
+singularity --help
+singularity generate service payments --rpc --db
+```
+
+---
+
+## Next Steps
+
+- [Project Structure](/getting-started/project-structure/) -- Understand how the codebase is organized
+- [Configuration](/getting-started/configuration/) -- Deep dive into settings and environment variables

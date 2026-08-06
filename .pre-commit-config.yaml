@@ -1,29 +1,80 @@
+# Pre-commit hooks. Install once with `uv run pre-commit install`.
+# Run all hooks manually with `uv run pre-commit run --all-files`.
+#
+# Pull-request CI runs the same checks via `.github/workflows/ci.yml`, so a
+# clean pre-commit run is a strong predictor that CI will be green.
+
+default_language_version:
+  python: python3.12
+
+default_stages: [pre-commit]
+
 repos:
+  # ── Generic file hygiene ──────────────────────────────────────────────
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^(docs/(pnpm-lock\.yaml|\.next/|\.source/)|uv\.lock)
+      - id: end-of-file-fixer
+        exclude: ^(docs/(pnpm-lock\.yaml|\.next/|\.source/)|uv\.lock)
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: check-yaml
+        exclude: ^docs/pnpm-lock\.yaml$
+      - id: check-toml
+      - id: check-json
+        exclude: ^docs/(node_modules/|\.next/|\.source/)
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  # ── GitHub Actions workflow linting ───────────────────────────────────
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.7
+    hooks:
+      - id: actionlint
+        files: ^\.github/workflows/.*\.ya?ml$
+
+  # ── Python: Ruff (lint + format) ──────────────────────────────────────
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.13
+    hooks:
+      - id: ruff
+        name: ruff check
+        args: [--fix]
+        files: ^singularity/
+      - id: ruff-format
+        name: ruff format
+        files: ^singularity/
+
+  # ── Python: mypy (local — needs the full project venv) ────────────────
   - repo: local
     hooks:
-      # Example Ruff hook (for reference)
-      - id: ruff
-        name: Ruff (local)
-        entry: python -c "import os,sys,subprocess as s;p=next((x for x in ['.venv/Scripts/python.exe','.venv/bin/python'] if os.path.isfile(x)),sys.executable);sys.exit(s.call([p,'-m','ruff']+sys.argv[1:]))"
-        language: system
-        pass_filenames: true
-        types: [python]
-        args:
-          - check
-          # Optionally enable auto-fix:
-          # - --fix
-
-      # Local Mypy hook
       - id: mypy
-        name: Mypy (local)
-        entry: python -c "import os,sys,subprocess as s;p=next((x for x in ['.venv/Scripts/python.exe','.venv/bin/python'] if os.path.isfile(x)),sys.executable);sys.exit(s.call([p,'-m','mypy']+sys.argv[1:]))"
+        name: mypy (singularity)
+        entry: uv run mypy singularity
         language: system
-        pass_filenames: false
         types: [python]
-        args:
-          # Example Mypy flags—tailor these to your needs:
-          - src/
-          - --strict-equality
-          - --pretty
-          - --show-error-codes
-          - --config-file=mypy.ini
+        pass_filenames: false
+        require_serial: true
+
+      # ── Docs: Biome lint + format (local — runs via docs/ pnpm) ──────
+      - id: docs-biome
+        name: biome check (docs)
+        entry: bash -c 'cd docs && pnpm exec biome check .'
+        language: system
+        files: ^docs/(app|components|lib|types|.*\.(ts|tsx|js|jsx|json|mjs|cjs))
+        exclude: ^docs/(node_modules|\.next|\.source|out|content|public)/
+        pass_filenames: false
+
+      # ── Docs: TypeScript typecheck ───────────────────────────────────
+      - id: docs-typecheck
+        name: tsc --noEmit (docs)
+        entry: bash -c 'cd docs && pnpm exec tsc --noEmit'
+        language: system
+        files: ^docs/(app|components|lib|types|.*\.(ts|tsx|json))
+        exclude: ^docs/(node_modules|\.next|\.source|out|content|public)/
+        pass_filenames: false

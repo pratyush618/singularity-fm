@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 CLI tool for creating new scripts with proper boilerplate code.
 Generates scripts that follow the BaseScript architecture pattern.
@@ -113,12 +112,12 @@ class ScriptGenerator:
 import os
 import sys
 
-# Add the parent directory to the path so we can import from src
+# Add the parent directory to the path so the project root is importable.
 parent_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 if parent_dir not in sys.path:
     sys.path.insert(0, parent_dir)
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from typing import Any
 
 from singularity.scripts.base_script import BaseScript
 from singularity.common.logger import log as logger
@@ -132,7 +131,7 @@ class {class_name}(BaseScript):
     def __init__(self):
         super().__init__("{script_name}")
 
-    async def execute(self, db: AsyncSession) -> None:
+    async def execute(self, db: Any) -> None:
         """
         Main script execution logic.
         Implement your script's core functionality here.
@@ -148,7 +147,7 @@ class {class_name}(BaseScript):
 
         logger.info("{script_name} script execution completed.")
 
-    async def rollback(self, db: AsyncSession) -> None:
+    async def rollback(self, db: Any) -> None:
         """
         Rollback logic for the script.
         Implement this to undo changes made by the execute method.
@@ -165,7 +164,7 @@ class {class_name}(BaseScript):
 
         logger.info("{script_name} script rollback completed.")
 
-    async def verify(self, db: AsyncSession) -> bool:
+    async def verify(self, db: Any) -> bool:
         """
         Verify script execution was successful.
         Return True if everything is as expected, False otherwise.

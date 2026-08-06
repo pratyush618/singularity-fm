@@ -1,0 +1,4 @@
+{
+  "title": "Guides",
+  "pages": ["services", "hooks", "rpc", "webhooks", "background-tasks", "mongodb", "scripts", "cli", "testing"]
+}

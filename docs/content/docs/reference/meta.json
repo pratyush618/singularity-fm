@@ -1,0 +1,4 @@
+{
+  "title": "API Reference",
+  "pages": ["service-api", "rpc-api", "task-api", "cli-reference", "configuration-reference"]
+}

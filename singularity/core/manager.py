@@ -278,6 +278,9 @@ class Manager:
     except Exception as e:
       logger.warning(f"EventBus startup failed: {e}")
 
+    # Optional: MongoDB — ping the server + register Beanie documents
+    await self._init_mongo_if_configured()
+
     registry = get_registry()
     try:
       await registry.publish_to_redis(ttl=60)
@@ -293,6 +296,61 @@ class Manager:
         logger.info("RPC: Heartbeat loop started (30s interval, 60s TTL)")
     except Exception as e:
       logger.error(f"Manager startup failed: {e}")
+
+  async def _init_mongo_if_configured(self) -> None:
+    """Initialize MongoDB + Beanie iff the [mongo] extra is installed and configured."""
+    try:
+      from singularity.db.mongo.engine import init_mongo
+    except ImportError:
+      return  # [mongo] extra not installed — silently skip
+
+    settings = self.acquire.settings
+    if not (getattr(settings, "mongo_url", None) and getattr(settings, "mongo_db_name", None)):
+      logger.info("Mongo: skipped (MONGO_URL / MONGO_DB_NAME not configured)")
+      return
+
+    try:
+      documents = self._discover_beanie_documents()
+      await init_mongo(document_models=documents)
+      logger.info(f"Mongo: initialized with {len(documents)} document model(s)")
+    except Exception as e:
+      logger.error(
+        f"Mongo startup failed: {e}",
+        phase="mongo_init",
+        hint="Verify MONGO_URL is reachable and MONGO_DB_NAME is set.",
+      )
+      raise
+
+  def _discover_beanie_documents(self) -> list[type]:
+    """Find Beanie ``Document`` subclasses under the user's models/ directory.
+
+    Returns an empty list if the directory does not exist or Beanie is not
+    installed — both are valid configurations.
+    """
+    try:
+      from beanie import Document as _BeanieDocument
+    except ImportError:
+      return []
+
+    models_dir = os.path.join(self.services_dir, "..", "models")
+    if not os.path.isdir(models_dir):
+      return []
+
+    discovered: list[type] = []
+    for filename in sorted(os.listdir(models_dir)):
+      if filename.startswith("__") or not filename.endswith(".py"):
+        continue
+      module_name = f"models.{filename[:-3]}"
+      try:
+        module = importlib.import_module(module_name)
+      except ImportError as exc:
+        logger.debug(f"Mongo: skipped {module_name} ({exc})")
+        continue
+      for attr_name in dir(module):
+        attr = getattr(module, attr_name)
+        if isinstance(attr, type) and issubclass(attr, _BeanieDocument) and attr is not _BeanieDocument and attr.__module__ == module.__name__:
+          discovered.append(attr)
+    return discovered
 
   async def shutdown(self) -> None:
     """Run async shutdown tasks (lifecycle teardown, RPC cleanup)."""
@@ -317,6 +375,18 @@ class Manager:
       await self.acquire.event_bus.stop()
     except Exception as e:
       logger.warning(f"EventBus shutdown failed: {e}")
+
+    # Optional: MongoDB — close the client pool
+    try:
+      from singularity.db.mongo.engine import close_mongo
+    except ImportError:
+      pass
+    else:
+      try:
+        await close_mongo()
+        logger.info("Mongo: client closed")
+      except Exception as e:
+        logger.warning(f"Mongo shutdown failed: {e}")
 
     if self._heartbeat_task:
       self._heartbeat_task.cancel()

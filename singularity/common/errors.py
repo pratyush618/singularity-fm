@@ -7,7 +7,7 @@ Usage:
     format_error(
         "Service Not Found",
         "Service 'payments' does not exist.",
-        hint="1. Check src/services/payments/ exists\\n2. Run: services list",
+        hint="1. Check services/payments/ exists\\n2. Run: services list",
     )
 """
 

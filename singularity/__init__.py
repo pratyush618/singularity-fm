@@ -1,6 +1,11 @@
 """Singularity — convention-based FastAPI microservices framework."""
 
-__version__ = "0.1.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+  __version__ = version("singularity-fm")
+except PackageNotFoundError:  # source checkout / not installed
+  __version__ = "0.0.0+unknown"
 
 # App
 from singularity.app import Singularity
@@ -24,6 +29,7 @@ from singularity.common.event_bus import EventBus
 from singularity.common.error import (
   BaseCustomError,
   DatabaseError,
+  MongoError,
   NotFoundError,
   AuthenticationError,
   ValidationCustomError,
@@ -51,6 +57,7 @@ __all__ = [
   "EventBus",
   "BaseCustomError",
   "DatabaseError",
+  "MongoError",
   "NotFoundError",
   "AuthenticationError",
   "ValidationCustomError",
@@ -62,10 +69,22 @@ __all__ = [
 def __getattr__(name: str):
   """Lazy imports for optional extras."""
   if name in ("Base", "CRUD", "get_async_session", "get_db"):
-    from singularity.db import models as _m, engine as _e
+    from singularity.db.postgres import engine as _e, models as _m
 
     _map = {"Base": _m.Base, "CRUD": _m.CRUD, "get_async_session": _e.get_async_session, "get_db": _e.get_db}
     return _map[name]
+  if name in (
+    "Document",
+    "TimestampedDocument",
+    "TimestampMixin",
+    "get_mongo_client",
+    "get_mongo_database",
+    "init_mongo",
+    "close_mongo",
+  ):
+    from singularity.db import mongo as _mongo
+
+    return getattr(_mongo, name)
   if name == "task":
     from singularity.tasks.base_task import task
 
