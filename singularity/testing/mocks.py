@@ -6,8 +6,17 @@ non-data descriptor override pattern (setting on instance.__dict__
 shadows the class attribute).
 """
 
-import asyncio
+import inspect
 from typing import Any
+
+
+async def _resolve(response: Any, args: tuple, kwargs: dict) -> Any:
+  """Return a preset response, calling it first if it is a function."""
+  if not callable(response):
+    return response
+  if inspect.iscoroutinefunction(response):
+    return await response(*args, **kwargs)
+  return response(*args, **kwargs)
 
 
 class MockRPCService:
@@ -34,12 +43,38 @@ class MockRPCService:
 
     async def _mock_call(*args: Any, **kwargs: Any) -> Any:
       self.calls.append({"method": method_name, "args": args, "kwargs": kwargs})
-      response = self._responses.get(method_name)
-      if callable(response):
-        if asyncio.iscoroutinefunction(response):
-          return await response(*args, **kwargs)
-        return response(*args, **kwargs)
-      return response
+      return await _resolve(self._responses.get(method_name), args, kwargs)
+
+    return _mock_call
+
+
+class _MockMicroserviceNode:
+  """
+  A dict response is ambiguous: it can be a sub-service's methods or a payload.
+
+  This node resolves that by supporting both — call it to get the payload
+  (single-service mode), or access an attribute to pick a method
+  (multi-service mode).
+  """
+
+  def __init__(self, name: str, responses: dict[str, Any], calls: list[dict]):
+    self._name = name
+    self._responses = responses
+    self._calls = calls
+
+  async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+    """Single-service mode: ``await mock.create_invoice(amount=100)``."""
+    self._calls.append({"method": self._name, "args": args, "kwargs": kwargs})
+    return self._responses
+
+  def __getattr__(self, method_name: str):
+    """Multi-service mode: ``await mock.invoice.create(amount=100)``."""
+    if method_name.startswith("_"):
+      raise AttributeError(method_name)
+
+    async def _mock_call(*args: Any, **kwargs: Any) -> Any:
+      self._calls.append({"service": self._name, "method": method_name, "args": args, "kwargs": kwargs})
+      return await _resolve(self._responses.get(method_name), args, kwargs)
 
     return _mock_call
 
@@ -62,6 +97,8 @@ class MockMicroservice:
           "customer": {"get": {"name": "John"}},
       })
       result = await mock.invoice.create(amount=100)
+
+  Either way, every call lands in ``mock.calls``.
   """
 
   def __init__(self, responses: dict[str, Any] | None = None):
@@ -74,36 +111,12 @@ class MockMicroservice:
 
     value = self._responses.get(name)
 
-    # If the value is a dict, treat as sub-service (multi-service mode)
+    # A dict is ambiguous — the node handles both readings.
     if isinstance(value, dict):
-      sub = MockRPCService(value)
-      # Share the call log
-      original_getattr = sub.__getattr__
+      return _MockMicroserviceNode(name, value, self.calls)
 
-      def _tracking_getattr(method_name: str):
-        call_fn = original_getattr(method_name)
-
-        async def _tracked(*args: Any, **kwargs: Any) -> Any:
-          self.calls.append({
-            "service": name,
-            "method": method_name,
-            "args": args,
-            "kwargs": kwargs,
-          })
-          return await call_fn(*args, **kwargs)
-
-        return _tracked
-
-      sub.__getattr__ = _tracking_getattr  # type: ignore[method-assign]
-      return sub
-
-    # Single-service mode: treat as direct method call
     async def _mock_call(*args: Any, **kwargs: Any) -> Any:
       self.calls.append({"method": name, "args": args, "kwargs": kwargs})
-      if callable(value):
-        if asyncio.iscoroutinefunction(value):
-          return await value(*args, **kwargs)
-        return value(*args, **kwargs)
-      return value
+      return await _resolve(value, args, kwargs)
 
     return _mock_call
