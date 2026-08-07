@@ -38,7 +38,7 @@ class OrdersService:
 
   async def post(self, data: dict):
     """Create an order and charge the user via RPC."""
-    payment = await rpc("orders").payments.charge(
+    payment = await rpc("orders").payments.post_charge(
       user_id=data["user_id"],
       amount=data["total"],
     )
@@ -54,11 +54,11 @@ sequenceDiagram
     participant Registry as RPCRegistry
     participant Payments as PaymentsService
 
-    Orders->>RPC: rpc("orders").payments.charge(...)
+    Orders->>RPC: rpc("orders").payments.post_charge(...)
     RPC->>Registry: lookup("payments")
     Registry-->>RPC: LocalServiceEntry
     RPC->>RPC: Check blacklist for "orders"
-    RPC->>Payments: call charge(user_id, amount)
+    RPC->>Payments: post_charge(user_id, amount) via hook chain
     Payments-->>RPC: {"charged": 9.99}
     RPC-->>Orders: result
 ```
@@ -66,44 +66,80 @@ sequenceDiagram
 <Steps>
 1. `rpc("orders")` creates an `RPCProxy` bound to the caller identity `"orders"`.
 2. `.payments` triggers `__getattr__`, which creates a `ServiceProxy` for the target `"payments"`.
-3. `.charge(...)` triggers `__getattr__` on the `ServiceProxy`, which looks up `"payments"` in the registry.
+3. `.post_charge` triggers `__getattr__` on the `ServiceProxy`, which looks up `"payments"` in the registry.
 4. The registry finds a `LocalServiceEntry` (in-process). The blacklist is checked -- `"orders"` is not blocked.
-5. The actual `charge` method on the `PaymentsService` instance is called directly in memory.
+5. The hook-wrapped `post_charge` endpoint is called directly in memory.
 6. The result is returned to the caller.
 </Steps>
 
 <Callout type="info">
-  Local RPC calls have zero network overhead. They are plain Python method calls dispatched through the proxy layer. The only added cost is the blacklist check and registry lookup.
+  Local RPC calls have no network overhead — they are plain Python calls dispatched through the proxy layer, costing one registry lookup and one blacklist check.
+</Callout>
+
+### Local Calls Run the Full Hook Chain
+
+A local RPC call resolves to the *same* wrapped callable the HTTP route uses. That means the target's hooks, cache, exception filters, and `service_events` all run, exactly as they would for an inbound request.
+
+This keeps behavior stable when a service later moves to its own deployment: the call goes from in-process to HTTP, and the semantics do not change.
+
+<Callout type="warn">
+  A consequence worth knowing: if the target declares `service_events`, an internal RPC `post` emits `created` just like an external one. Use a `private` helper method instead when you need an internal path that skips the chain.
 </Callout>
 
 ## Exposing a Service for RPC
 
-Set `rpc_exposed = True` on the service class. The Manager collects these during discovery and registers them in the `RPCRegistry`. Only methods that correspond to HTTP endpoints (core methods like `get`, `post`, etc., and methods declared in `http_exposed`) are exposed via RPC.
+Set `rpc_exposed = True` on the service class. The Manager collects these during discovery and registers them in the `RPCRegistry`.
+
+<Callout type="warn">
+  **Only endpoint methods are callable over RPC.** That means the core verbs (`get`, `post`, `put`, `delete`, `patch`) and methods declared in `http_exposed`. An arbitrary helper method on the class is *not* reachable — calling it raises `RPCMethodNotFound`. RPC rides on the same surface your HTTP routes do; it does not expose the whole class.
+</Callout>
 
 ```python
 class PaymentsService:
   """Payment processing service."""
+
   rpc_exposed = True
   blacklist = ["public", "analytics"]
+
+  # Declare every non-core method you want reachable, over HTTP or RPC.
+  http_exposed = ["post=charge", "post=refund"]
 
   def __init__(self, acquire):
     self.acquire = acquire
 
-  async def charge(self, user_id: str, amount: float):
+  async def post_charge(self, user_id: str, amount: float):
     """Charge a user's payment method."""
-    # Process payment...
     return {"charged": amount, "user": user_id, "transaction_id": "txn_abc123"}
 
-  async def refund(self, payment_id: str):
+  async def post_refund(self, payment_id: str):
     """Refund a payment."""
     return {"refunded": True, "payment": payment_id}
 
   async def get(self):
     """List recent payments — also exposed as GET /api/v1/payments."""
     return {"payments": []}
+
+  def _reconcile(self):
+    """Internal helper — not an endpoint, so not reachable over RPC."""
 ```
 
-All three methods (`charge`, `refund`, `get`) become callable via RPC by any service not in the blacklist.
+All three endpoint methods (`post_charge`, `post_refund`, `get`) become callable via RPC by any service not in the blacklist:
+
+```python
+await rpc("orders").payments.post_charge(user_id="u1", amount=9.99)
+```
+
+To make a method reachable over RPC but *not* over HTTP, declare it in `http_exposed` and mark it `protected`:
+
+```python
+class UsersService:
+  rpc_exposed = True
+  http_exposed = ["get=by_email"]
+  visibility = {"get_by_email": "protected"}  # RPC only — no HTTP route
+
+  async def get_by_email(self, email: str):
+    ...
+```
 
 ### The Blacklist
 
@@ -113,16 +149,17 @@ The `blacklist` attribute is a list of caller names that are denied access to th
 class PaymentsService:
   rpc_exposed = True
   blacklist = ["public", "analytics"]
+  http_exposed = ["post=charge"]
 
-  async def charge(self, user_id: str, amount: float):
+  async def post_charge(self, user_id: str, amount: float):
     return {"charged": amount}
 ```
 
 With this configuration:
 
-- `rpc("orders").payments.charge(...)` succeeds (orders is not blacklisted).
-- `rpc("analytics").payments.charge(...)` raises `RPCAccessDenied`.
-- `rpc("public").payments.charge(...)` raises `RPCAccessDenied`.
+- `rpc("orders").payments.post_charge(...)` succeeds (orders is not blacklisted).
+- `rpc("analytics").payments.post_charge(...)` raises `RPCAccessDenied`.
+- `rpc("public").payments.post_charge(...)` raises `RPCAccessDenied`.
 
 ### Blacklist Enforcement Flowchart
 
@@ -181,16 +218,36 @@ When the `ServiceProxy` finds the target in `_remote` (not `_local`), it constru
 
 1. The endpoint URL comes from the remote service's spec (stored in Redis).
 2. The HTTP method matches what the remote service declared (GET, POST, etc.).
-3. An `X-RPC-Caller` header identifies the calling service.
-4. Parameters are passed as query parameters.
+3. An `X-RPC-Caller` header identifies the calling service, plus `X-API-Key` when `rpc_api_key` is set.
+4. Arguments are split between the query string and the JSON body (see below).
 5. The response is parsed as JSON and returned to the caller.
+
+Connections are pooled per timeout, so repeated calls reuse a keep-alive connection instead of re-handshaking.
 
 From the caller's perspective, the code is identical to a local call:
 
 ```python
 # This works whether payments is local or remote
-result = await rpc("orders").payments.charge(user_id="abc", amount=9.99)
+result = await rpc("orders").payments.post_charge(user_id="abc", amount=9.99)
 ```
+
+### How Arguments Are Encoded
+
+Arguments are encoded to match how FastAPI reads its own parameters, so a call that works locally lands identically on a remote service.
+
+| You call | Sent as |
+|----------|---------|
+| `post_charge(user_id="u1", amount=9.99)` | Query string `?user_id=u1&amount=9.99` |
+| `post(data={"title": "x"})` | JSON body `{"title": "x"}` |
+| `post(data={...}, meta={...})` | JSON body `{"data": {...}, "meta": {...}}` |
+| `post(user_id="u1", data={...})` | Query `?user_id=u1` plus JSON body `{...}` |
+| `post(cursor=None)` | Omitted, so the remote default applies |
+
+Scalars (`str`, `int`, `float`, `bool`) become query parameters; everything else becomes the body. A lone body parameter is sent bare rather than wrapped, because that is how FastAPI reads `async def post(self, data: dict)`. Pydantic models are serialized with `model_dump(mode="json")`.
+
+<Callout type="warn">
+  **Both deployments must agree on the API prefix.** Endpoint URLs are built from the app's `prefix` and `rpc_base_url`. If a caller reaches a deployment mounted on a different prefix, the call 404s — `RPCRemoteError` says as much in its hint.
+</Callout>
 
 ### Redis Key Structure
 
@@ -198,8 +255,10 @@ Each service is published under a per-service key and a combined spec key:
 
 | Key | Content | TTL |
 |-----|---------|-----|
-| `singularity:rpc:services:{name}` | Single service spec with `base_url`, `blacklist`, `methods` | 60s |
-| `singularity:rpc:spec` | Full spec for all services on this instance | 60s |
+| `singularity:rpc:services:{name}` | Single service spec with `base_url`, `blacklist`, `methods` | `rpc_spec_ttl` (default 60s) |
+| `singularity:rpc:spec` | Full spec for all services on this instance | `rpc_spec_ttl` (default 60s) |
+
+All keys for an instance are written in a single pipelined round trip.
 
 ### The Heartbeat
 
@@ -209,16 +268,13 @@ The Manager starts an asyncio background task that re-publishes the RPC spec to 
 - Healthy instances always have fresh entries.
 - New instances can discover existing ones immediately on startup.
 
-```python
-# From Manager._heartbeat_loop()
-async def _heartbeat_loop(self) -> None:
-    """Periodically refresh RPC registry keys in Redis."""
-    while True:
-        await asyncio.sleep(30)
-        try:
-            await registry.publish_to_redis(ttl=60)
-        except Exception as e:
-            logger.warning(f"RPC heartbeat failed: {e}")
+Each beat also re-runs `discover_remote()`, so peers that started since the last beat are picked up and peers whose keys expired are dropped. Without that, a dead deployment would stay in the cache until restart.
+
+Both intervals are configurable:
+
+```bash
+RPC_HEARTBEAT_INTERVAL=30   # seconds between refreshes
+RPC_SPEC_TTL=60             # TTL on published keys — keep it above the interval
 ```
 
 To disable the heartbeat (useful during development or testing):
@@ -231,6 +287,45 @@ This sets the `SINGULARITY_NO_HEARTBEAT=1` environment variable, which the Manag
 
 <Callout type="info">
   Disabling the heartbeat does not disable RPC itself. Local calls still work normally. It only stops the periodic Redis refresh, which means remote services may lose visibility of this instance after the TTL expires.
+</Callout>
+
+## Securing Inbound RPC
+
+The blacklist check in the sections above runs in the **caller's** process. That makes it a coupling guard — it stops a service from depending on something it should not — but on its own it is not access control: a remote caller could omit the `X-RPC-Caller` header, or bypass RPC entirely and call the HTTP route directly.
+
+Singularity therefore re-applies the rules at the receiving end with `RPCGuardMiddleware`, installed automatically whenever a service is `rpc_exposed`.
+
+| Control | Default | What it does |
+|---------|---------|--------------|
+| Blacklist | Always on | Rejects a request whose `X-RPC-Caller` is blacklisted with `403` |
+| API key | Off | Requires a valid `X-API-Key` on every RPC route, else `401` |
+
+```mermaid
+flowchart LR
+    A["Inbound request"] --> B{"Path is a registered RPC service?"}
+    B -->|No| P["Pass through"]
+    B -->|Yes| C{"rpc_require_api_key?"}
+    C -->|Yes, key invalid| E401["401"]
+    C -->|No, or key valid| D{"X-RPC-Caller blacklisted?"}
+    D -->|Yes| E403["403"]
+    D -->|No| P
+```
+
+To lock a mesh down, give every deployment a key and require one:
+
+```bash
+# On the calling deployment
+RPC_API_KEY=shared-secret
+
+# On the receiving deployment
+RPC_REQUIRE_API_KEY=true
+RPC_API_KEYS=shared-secret,rotating-secret   # comma-separated; defaults to RPC_API_KEY
+```
+
+Outbound calls attach `RPC_API_KEY` automatically, so once both sides are configured no call sites change.
+
+<Callout type="warn">
+  Because a caller can omit `X-RPC-Caller`, treat the blacklist as protection against misconfiguration rather than against a hostile client. `rpc_require_api_key` is the control that actually keeps untrusted clients out. Requests to paths that are not registered RPC services pass through untouched.
 </Callout>
 
 ## The RPC Spec Endpoint
@@ -251,8 +346,8 @@ Example response:
     "payments": {
       "blacklist": ["public", "analytics"],
       "methods": {
-        "charge": {
-          "endpoint": "http://localhost:8000/api/v1/payments",
+        "post_charge": {
+          "endpoint": "http://localhost:8000/api/v1/payments/charge",
           "http_method": "POST",
           "description": "Charge a user's payment method.",
           "parameters": {
@@ -281,13 +376,16 @@ The spec is generated by `RPCRegistry.generate_spec()`, which introspects each r
 For calling services that live in entirely separate codebases (not just separate instances of the same codebase), use the `Microservice` descriptor. This provides a clean, class-based interface with per-repo configuration.
 
 ```python
-from singularity.microservices.microservice import Microservice
-from singularity.config import settings
+from singularity import Microservice
+from settings import Settings
+
+settings = Settings()
 
 class BillingMS(Microservice):
   host_url = settings.billing_host_url  # e.g., "http://billing-service:8001"
-  api_key = settings.billing_api_key     # sent as X-API-Key header
-  timeout = 10                            # request timeout in seconds
+  api_key = settings.billing_api_key    # sent as X-API-Key header
+  timeout = 10                          # request timeout in seconds
+  prefix = "/api"                       # API prefix on the remote repo
 ```
 
 Use it as a class attribute on your service:
@@ -315,6 +413,7 @@ class Microservice:
   host_url: str = ""
   api_key: str = ""
   timeout: float = 30.0
+  prefix: str = "/api"
   service_name: str = ""
 
   def __get__(self, instance, owner):
@@ -324,14 +423,16 @@ class Microservice:
     if self.service_name:
       # Single-service shortcut: skip the repo proxy
       return MicroserviceServiceProxy(
-        service_name=self.service_name, host_url=self.host_url,
-        api_key=self.api_key, timeout=self.timeout, caller=caller,
+        service_name=self.service_name, host_url=self.host_url, api_key=self.api_key,
+        timeout=self.timeout, caller=caller, prefix=self.prefix,
       )
     return MicroserviceProxy(
       host_url=self.host_url, api_key=self.api_key,
-      timeout=self.timeout, caller=caller,
+      timeout=self.timeout, caller=caller, prefix=self.prefix,
     )
 ```
+
+Calls go through the same transport as remote RPC, so argument encoding, connection pooling, and error mapping all behave identically.
 
 ### Multi-Service vs Single-Service Mode
 
@@ -381,10 +482,10 @@ Method names are mapped to HTTP verbs and endpoints using the same convention as
 
 | Method call | HTTP Method | Endpoint |
 |-------------|-------------|----------|
-| `.get()` | `GET` | `{host_url}/api/{service}` |
-| `.post(...)` | `POST` | `{host_url}/api/{service}` |
-| `.get_status(...)` | `GET` | `{host_url}/api/{service}/status` |
-| `.post_order_payment(...)` | `POST` | `{host_url}/api/{service}/order_payment` |
+| `.get()` | `GET` | `{host_url}{prefix}/{service}` |
+| `.post(...)` | `POST` | `{host_url}{prefix}/{service}` |
+| `.get_status(...)` | `GET` | `{host_url}{prefix}/{service}/status` |
+| `.post_order_payment(...)` | `POST` | `{host_url}{prefix}/{service}/order_payment` |
 
 Core HTTP verbs (`get`, `post`, `put`, `delete`, `patch`) map to the base service endpoint. Prefixed methods (`get_xxx`, `post_xxx`) map to sub-paths.
 
@@ -401,7 +502,7 @@ class OrdersService:
 
   async def post(self, data: dict):
     # Uses the class attribute — caller identity is auto-injected
-    result = await self.payments.charge(
+    result = await self.payments.post_charge(
       user_id=data["user_id"],
       amount=data["total"],
     )
@@ -422,7 +523,8 @@ The RPC module defines a hierarchy of exceptions that cover every failure mode:
       { name: "RPCServiceNotFound", description: "Target service is not in the local registry, not in the remote cache, and not discoverable from Redis." },
       { name: "RPCMethodNotFound", description: "Target service exists but does not expose the requested method." },
       { name: "RPCAccessDenied", description: "The caller is in the target service's blacklist." },
-      { name: "RPCServiceUnavailable", description: "Remote service was found but the HTTP connection failed (host unreachable, timeout, etc.)." },
+      { name: "RPCServiceUnavailable", description: "The request never produced a response — host unreachable, connection refused, or timeout." },
+      { name: "RPCRemoteError", description: "The remote service answered with a non-2xx status. Carries status_code and the decoded payload." },
     ]
   }}
 />
@@ -434,12 +536,13 @@ from singularity.rpc import (
     RPCAccessDenied,
     RPCMethodNotFound,
     RPCServiceUnavailable,
+    RPCRemoteError,
 )
 
 class OrdersService:
   async def post(self, data: dict):
     try:
-      result = await rpc("orders").payments.charge(
+      result = await rpc("orders").payments.post_charge(
         user_id=data["user_id"],
         amount=data["total"],
       )
@@ -452,14 +555,18 @@ class OrdersService:
       return {"error": "Payments service is not registered or unreachable"}
 
     except RPCMethodNotFound:
-      return {"error": "The charge method does not exist on payments"}
+      return {"error": "post_charge is not exposed on payments"}
 
     except RPCServiceUnavailable as e:
       return {"error": f"Payments service is down: {e}"}
+
+    except RPCRemoteError as e:
+      # The call reached payments, which rejected it.
+      return {"error": f"Payments returned {e.status_code}", "detail": e.payload}
 ```
 
-<Callout type="warn">
-  For remote calls, `httpx.HTTPStatusError` can also be raised if the remote service returns a non-2xx status code. This is re-raised directly and is not wrapped in an `RPCError` subclass. Handle it separately if you need to inspect the HTTP response.
+<Callout type="info">
+  Every failure mode surfaces as an `RPCError` subclass — `httpx` exceptions never escape the transport layer, so `except RPCError` is sufficient to catch anything the call can raise. `RPCRemoteError` exposes `status_code` and the decoded `payload`, and its `.hint` explains the common causes of 401, 403, 404, and 422.
 </Callout>
 
 ## Startup Sequence
@@ -467,14 +574,14 @@ class OrdersService:
 Understanding when RPC initialization happens helps with debugging:
 
 <Steps>
-1. **Module load**: `Manager.register_services()` scans for services and collects those with `rpc_exposed = True` into `_rpc_pending`.
-2. **RPC init**: `_init_rpc()` iterates over `_rpc_pending`, calling `registry.register(name, instance, path_segments)` for each. The spec is generated and logged.
+1. **Module load**: `Manager.register_services()` scans for services. For each one it wraps every non-private endpoint with the hook chain, mounts the public ones as HTTP routes, and collects `rpc_exposed` services into `_rpc_pending` along with their wrapped callables.
+2. **RPC init**: `_init_rpc()` calls `registry.register(...)` for each, passing the app's `prefix` so published endpoint URLs match the mounted routes. `RPCGuardMiddleware` is installed.
 3. **Lifespan startup**: `manager.startup()` is called by FastAPI's lifespan:
-   - `registry.publish_to_redis(ttl=60)` publishes each service's spec as a Redis key.
+   - `registry.publish_to_redis(ttl=rpc_spec_ttl)` publishes each service's spec as a Redis key.
    - `registry.discover_remote()` scans Redis for keys matching `singularity:rpc:services:*` and populates `_remote`.
    - If the heartbeat is enabled and RPC services exist, `_heartbeat_loop` is started as an asyncio task.
-4. **Serving**: The app accepts requests. RPC calls work for both local and discovered remote services.
-5. **Lifespan shutdown**: `manager.shutdown()` cancels the heartbeat task and calls `registry.remove_from_redis()` to clean up Redis keys.
+4. **Serving**: The app accepts requests. RPC calls work for both local and discovered remote services. Each heartbeat republishes and re-scans.
+5. **Lifespan shutdown**: `manager.shutdown()` cancels the heartbeat, calls `registry.remove_from_redis()`, and closes the pooled Redis and HTTP connections.
 </Steps>
 
 ## Full Working Example
@@ -493,6 +600,7 @@ class PaymentsService:
 
   rpc_exposed = True
   blacklist = ["public"]
+  http_exposed = ["post=charge", "post=refund"]
 
   def __init__(self, acquire: Acquire):
     self.acquire = acquire
@@ -502,7 +610,7 @@ class PaymentsService:
     """List recent payments."""
     return {"payments": []}
 
-  async def charge(self, user_id: str, amount: float):
+  async def post_charge(self, user_id: str, amount: float):
     """Charge a user's payment method."""
     async with self.db() as session:
       # Record the payment
@@ -515,7 +623,7 @@ class PaymentsService:
         "transaction_id": payment.id,
       }
 
-  async def refund(self, payment_id: str):
+  async def post_refund(self, payment_id: str):
     """Refund a payment."""
     return {"refunded": True, "payment": payment_id}
 ```
@@ -542,7 +650,7 @@ class OrdersService:
 
   async def post(self, data: dict):
     """Create an order and charge the user."""
-    payment = await rpc("orders").payments.charge(
+    payment = await rpc("orders").payments.post_charge(
       user_id=data["user_id"],
       amount=data["total"],
     )

@@ -196,11 +196,14 @@ Control which methods are exposed as HTTP routes vs RPC vs internal:
 ```python
 class PaymentsService:
     rpc_exposed = True
+    http_exposed = ["post=charge"]   # required for any non-core method
     visibility = {
-        "charge": "protected",       # RPC only, no HTTP route
+        "post_charge": "protected",  # RPC only, no HTTP route
         "_reconcile": "private",     # Internal only, not exposed anywhere
     }
 ```
+
+Only core verbs (`get`/`post`/`put`/`delete`/`patch`) and `http_exposed` entries are reachable over HTTP or RPC — visibility narrows that set, it does not widen it.
 
 | Level | HTTP | RPC | Internal |
 |-------|------|-----|----------|
@@ -233,9 +236,10 @@ Expose a service for RPC calls:
 ```python
 class PaymentsService:
     rpc_exposed = True
-    blacklist = ["untrusted"]  # Block specific callers
+    blacklist = ["untrusted"]        # Block specific callers
+    http_exposed = ["post=charge"]
 
-    async def charge(self, user_id: str, amount: float):
+    async def post_charge(self, user_id: str, amount: float):
         return {"charged": amount}
 ```
 
@@ -248,11 +252,30 @@ class OrdersService:
     payments = RemoteServiceDescriptor("payments")
 
     async def post(self, data: dict):
-        result = await self.payments.charge(user_id="abc", amount=9.99)
+        result = await self.payments.post_charge(user_id="abc", amount=9.99)
         return {"order": data, "payment": result}
 ```
 
-Local calls are in-process (zero overhead). Remote services are discovered via Redis with automatic heartbeat.
+Local calls are in-process and run the target's hook chain, so behavior does not change when a service later moves to its own deployment. Remote services are discovered via Redis with an automatic heartbeat, and calls reuse pooled connections.
+
+Set `RPC_REQUIRE_API_KEY=true` and `RPC_API_KEY` to authenticate calls between deployments.
+
+For services in a **separate repo**, declare a `Microservice` instead:
+
+```python
+from singularity import Microservice
+
+class BillingMS(Microservice):
+    host_url = settings.billing_host_url
+    api_key = settings.billing_api_key
+
+class OrdersService:
+    billing = BillingMS()
+
+    async def post(self, data: dict):
+        # POST {billing_host_url}/api/invoice/order_payment
+        return await self.billing.invoice.post_order_payment(order_id=data["id"])
+```
 
 ---
 

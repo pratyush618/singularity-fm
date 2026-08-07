@@ -31,7 +31,13 @@ env = settings.environment
 | `celery_broker_url` | `str` | `"redis://localhost:6379/0"` | Redis URL for the Celery message broker (`CELERY_BROKER_URL`). Also used for RPC spec publishing, heartbeat, and WebSocket notification pub/sub. |
 | `celery_result_backend` | `str` | `"redis://localhost:6379/0"` | Redis URL for Celery task result storage (`CELERY_RESULT_BACKEND`). |
 | `jwt_secret` | `str` | `"dummy_value"` | Secret key for JWT token signing and verification (`JWT_SECRET`). |
-| `rpc_base_url` | `str` | `"http://localhost:8000"` | Base URL for this deployment's RPC services (`RPC_BASE_URL`). Published to Redis for remote discovery. |
+| `rpc_base_url` | `str` | `"http://localhost:8000"` | Base URL remote callers use to reach this deployment (`RPC_BASE_URL`). Published to Redis for discovery, and combined with the app's `prefix` to build endpoint URLs. |
+| `rpc_timeout` | `float` | `30.0` | Timeout in seconds for outbound remote RPC calls (`RPC_TIMEOUT`). |
+| `rpc_heartbeat_interval` | `int` | `30` | Seconds between Redis re-registration and peer re-scan (`RPC_HEARTBEAT_INTERVAL`). |
+| `rpc_spec_ttl` | `int` | `60` | TTL in seconds on published RPC specs (`RPC_SPEC_TTL`). Keep it above the heartbeat interval, or peers will briefly disappear between beats. |
+| `rpc_api_key` | `str` | `""` | Key sent as `X-API-Key` on outbound RPC calls (`RPC_API_KEY`). |
+| `rpc_api_keys` | `str` | `""` | Comma-separated keys accepted on inbound RPC calls (`RPC_API_KEYS`). Falls back to `rpc_api_key` when empty. |
+| `rpc_require_api_key` | `bool` | `False` | Reject inbound RPC requests without a valid `X-API-Key` (`RPC_REQUIRE_API_KEY`). See [Securing Inbound RPC](/docs/guides/rpc#securing-inbound-rpc). |
 
 ### Pydantic Config
 
@@ -49,6 +55,12 @@ CELERY_BROKER_URL=redis://localhost:6379/0
 CELERY_RESULT_BACKEND=redis://localhost:6379/1
 JWT_SECRET=your-secret-key-here
 RPC_BASE_URL=http://localhost:8000
+RPC_TIMEOUT=30
+RPC_HEARTBEAT_INTERVAL=30
+RPC_SPEC_TTL=60
+# Set on both sides to authenticate calls between deployments
+RPC_API_KEY=
+RPC_REQUIRE_API_KEY=false
 ```
 
 <Callout type="warn">
