@@ -1,0 +1,67 @@
+name: Semantic PR
+
+# Squash-merging uses the pull request title as the commit subject, so the
+# title is what ends up in `git log` on master. Validating it here is what
+# keeps that history readable and machine-parseable.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    name: Validate title
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check Conventional Commits format
+        env:
+          # Passed through the environment, never interpolated into the script:
+          # a title is attacker-controlled text and `${{ }}` would splice it
+          # straight into the shell.
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+
+          TYPES='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          # type(optional-scope)!: subject
+          PATTERN="^(${TYPES})(\([a-z0-9._/-]+\))?!?: .+"
+          # Leaves room for the " (#123)" that squash-merge appends.
+          MAX_LENGTH=64
+
+          fail() {
+            echo "::error::$1"
+            echo
+            echo "Title: ${PR_TITLE}"
+            echo
+            echo "Expected: <type>[(scope)][!]: <subject>"
+            echo "Types:    ${TYPES//|/, }"
+            echo "Examples: fix(rpc): guard against a missing heartbeat"
+            echo "          feat!: drop Python 3.11 support"
+            exit 1
+          }
+
+          if ! printf '%s' "${PR_TITLE}" | grep -qE "${PATTERN}"; then
+            fail "PR title does not follow Conventional Commits."
+          fi
+
+          if [ "${#PR_TITLE}" -gt "${MAX_LENGTH}" ]; then
+            fail "PR title is ${#PR_TITLE} characters; keep it under ${MAX_LENGTH}."
+          fi
+
+          subject=${PR_TITLE#*: }
+          case "${subject}" in
+            *.) fail "Subject should not end with a period." ;;
+          esac
+          case "${subject}" in
+            [A-Z]*) fail "Subject should start lowercase." ;;
+          esac
+
+          echo "OK: ${PR_TITLE}"
