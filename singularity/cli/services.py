@@ -24,6 +24,12 @@ def cli(ctx, show_list):
   Service Management Utility.
   Discover, create, and manage Singularity services.
   """
+  # Discovery imports services as "services.<path>.service", so the project
+  # root has to be importable.
+  cwd = os.getcwd()
+  if cwd not in sys.path:
+    sys.path.insert(0, cwd)
+
   if show_list:
     ctx.invoke(list_services)
   elif ctx.invoked_subcommand is None:
@@ -134,7 +140,7 @@ def info(service_name: str):
     format_error(
       "Service Not Found",
       f"Service '{service_name}' does not exist.",
-      hint=f"Available services: {available}\n\nRun: services list",
+      hint=f"Available services: {available}\n\nRun: singularity services list",
     )
     return
 
@@ -338,7 +344,7 @@ def delete(service_name, soft, hard, force):
     format_error(
       "Service Not Found",
       f"Service '{service_name}' does not exist.",
-      hint="Run: services list  (to see available services)",
+      hint="Run: singularity services list  (to see available services)",
     )
     sys.exit(1)
 
@@ -625,7 +631,7 @@ def play(service_name: str):
     format_error(
       "Service Not Found",
       f"Service '{service_name}' not found.",
-      hint=f"Available services: {available}\n\nRun: services list",
+      hint=f"Available services: {available}\n\nRun: singularity services list",
     )
     return
 
@@ -858,7 +864,7 @@ def _execute_method_call(raw: str, client, available_methods: list) -> None:
   "--output",
   "-o",
   default=None,
-  help="Output file path (default: microservices/__base/rpc/stubs.py)",
+  help="Output file path (default: ./rpc_stubs.py)",
 )
 def stubs(output: str | None):
   """
@@ -879,21 +885,15 @@ def stubs(output: str | None):
     click.echo("No RPC-exposed services found.")
     return
 
-  # Default output path
+  # Default output path — the user's project root, since stubs are for their editor
   if output is None:
-    output = os.path.join(
-      os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-      "microservices",
-      "__base",
-      "rpc",
-      "stubs.py",
-    )
+    output = os.path.join(os.getcwd(), "rpc_stubs.py")
 
   # Generate stubs
   lines = [
     '"""',
     "Auto-generated RPC stubs -- do not edit.",
-    "Run `services stubs` to regenerate.",
+    "Run `singularity services stubs` to regenerate.",
     '"""',
     "",
     "from typing import Any",
@@ -998,7 +998,7 @@ def stubs(output: str | None):
 def dashboard():
   """Open the live service dashboard (requires textual)."""
   try:
-    from cli.dashboard.app import SingularityDashboard
+    from singularity.cli.dashboard.app import SingularityDashboard
   except ImportError:
     format_error(
       "Missing Dependency",

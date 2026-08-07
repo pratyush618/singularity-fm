@@ -1,12 +1,40 @@
 """Singularity CLI — project scaffolding, dev server, and management tools."""
 
+import importlib
 import os
 import sys
+from typing import Optional
 
 import click
 
+# Subcommand groups that live in their own modules, imported only when invoked.
+# `tasks` applies gevent monkey-patching at import time, so eager registration
+# would impose it on every CLI call.
+_LAZY_GROUPS = {
+  "services": "singularity.cli.services:cli",
+  "tasks": "singularity.cli.tasks:cli",
+  "scripts": "singularity.cli.scripts:cli",
+}
 
-@click.group()
+
+class LazyGroup(click.Group):
+  """Group that resolves heavyweight subcommands on first use."""
+
+  def list_commands(self, ctx: click.Context) -> list[str]:
+    return sorted([*super().list_commands(ctx), *_LAZY_GROUPS])
+
+  def get_command(self, ctx: click.Context, cmd_name: str) -> Optional[click.Command]:
+    target = _LAZY_GROUPS.get(cmd_name)
+    if target is None:
+      return super().get_command(ctx, cmd_name)
+
+    module_name, _, attr = target.partition(":")
+    group = getattr(importlib.import_module(module_name), attr)
+    group.short_help = group.__doc__.strip().splitlines()[0] if group.__doc__ else ""
+    return group
+
+
+@click.group(cls=LazyGroup)
 @click.version_option(package_name="singularity-fm")
 def cli():
   """Singularity — convention-based FastAPI microservices framework."""

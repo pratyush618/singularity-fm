@@ -67,7 +67,9 @@ class ServiceDiscovery:
   """Utility for discovering and inspecting services without FastAPI."""
 
   def __init__(self, services_dir: str | Path | None = None):
-    self.services_dir = Path(services_dir) if services_dir else Path(__file__).parent.parent
+    # Defaults to the invoking project's services/ directory — the framework
+    # package itself never contains services.
+    self.services_dir = Path(services_dir) if services_dir else Path.cwd() / "services"
     self.disabled_file = self.services_dir / DISABLED_FILE
 
   def discover_all(self, include_core: bool = False) -> list[ServiceInfo]:
