@@ -8,12 +8,13 @@ from typing import Optional
 import click
 
 # Subcommand groups that live in their own modules, imported only when invoked.
-# `tasks` applies gevent monkey-patching at import time, so eager registration
-# would impose it on every CLI call.
+# Some pull in optional extras (`tasks` needs celery) or monkey-patch at import
+# time, so importing them eagerly would break a base install and slow every call.
+# Help text is declared here so `--help` never has to import them.
 _LAZY_GROUPS = {
-  "services": "singularity.cli.services:cli",
-  "tasks": "singularity.cli.tasks:cli",
-  "scripts": "singularity.cli.scripts:cli",
+  "services": ("singularity.cli.services:cli", "Discover, inspect, and manage services."),
+  "tasks": ("singularity.cli.tasks:cli", "Run and inspect background tasks."),
+  "scripts": ("singularity.cli.scripts:cli", "Create and run management scripts."),
 }
 
 
@@ -24,14 +25,37 @@ class LazyGroup(click.Group):
     return sorted([*super().list_commands(ctx), *_LAZY_GROUPS])
 
   def get_command(self, ctx: click.Context, cmd_name: str) -> Optional[click.Command]:
-    target = _LAZY_GROUPS.get(cmd_name)
-    if target is None:
+    entry = _LAZY_GROUPS.get(cmd_name)
+    if entry is None:
       return super().get_command(ctx, cmd_name)
 
-    module_name, _, attr = target.partition(":")
-    group = getattr(importlib.import_module(module_name), attr)
-    group.short_help = group.__doc__.strip().splitlines()[0] if group.__doc__ else ""
-    return group
+    module_name, _, attr = entry[0].partition(":")
+    try:
+      module = importlib.import_module(module_name)
+    except ImportError as exc:
+      raise click.ClickException(
+        f"The '{cmd_name}' commands need an optional dependency that is not installed.\n"
+        f"Install it with:  uv add 'singularity-fm[all]'\n\n"
+        f"Missing: {exc.name or exc}"
+      ) from exc
+    return getattr(module, attr)
+
+  def format_commands(self, ctx: click.Context, formatter: click.HelpFormatter) -> None:
+    """Render the command list from the static table, importing nothing."""
+    rows: list[tuple[str, str]] = []
+    for name in self.list_commands(ctx):
+      entry = _LAZY_GROUPS.get(name)
+      if entry is not None:
+        rows.append((name, entry[1]))
+        continue
+      command = super().get_command(ctx, name)
+      if command is None or command.hidden:
+        continue
+      rows.append((name, command.get_short_help_str()))
+
+    if rows:
+      with formatter.section("Commands"):
+        formatter.write_dl(rows)
 
 
 @click.group(cls=LazyGroup)
