@@ -21,6 +21,17 @@ from singularity.core.webhook import BaseWebhook
 # RPC
 from singularity.rpc import get_registry
 from singularity.rpc.client import rpc
+from singularity.rpc.exceptions import (
+  RPCError,
+  RPCAccessDenied,
+  RPCRemoteError,
+  RPCServiceNotFound,
+  RPCServiceUnavailable,
+  RPCMethodNotFound,
+)
+
+# Cross-repo dependencies
+from singularity.microservices import Microservice
 
 # Common
 from singularity.common.logger import log, logger
@@ -49,6 +60,13 @@ __all__ = [
   # RPC
   "get_registry",
   "rpc",
+  "RPCError",
+  "RPCAccessDenied",
+  "RPCRemoteError",
+  "RPCServiceNotFound",
+  "RPCServiceUnavailable",
+  "RPCMethodNotFound",
+  "Microservice",
   # Common
   "log",
   "logger",
@@ -101,8 +119,4 @@ def __getattr__(name: str):
     from singularity.security.jwt import JWTBearer
 
     return JWTBearer
-  if name == "Microservice":
-    from singularity.microservices.microservice import Microservice
-
-    return Microservice
   raise AttributeError(f"module 'singularity' has no attribute {name!r}")
