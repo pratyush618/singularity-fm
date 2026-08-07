@@ -1,6 +1,5 @@
 """
 Unified CLI for Singularity script management.
-This exposes the functionality of bin/scripts via a Python entry point.
 """
 
 import asyncio
@@ -10,8 +9,6 @@ from typing import Optional
 import click
 
 from singularity.common.errors import format_error
-
-# Ensure src is in path for imports
 from singularity.scripts.generator import ScriptGenerator
 from singularity.scripts.runner import ScriptRunner, run_startup_scripts
 
