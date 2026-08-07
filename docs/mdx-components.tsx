@@ -4,7 +4,7 @@ import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import defaultComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
-import { APIParamTable } from "@/components/api-param-table";
+import { APITable } from "@/components/api-table";
 import { CodeVariants } from "@/components/code-variants";
 import { ConfigMatrix } from "@/components/config-matrix";
 import { ExceptionHierarchy } from "@/components/exception-hierarchy";
@@ -21,10 +21,13 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     Tabs,
     Tab,
     Mermaid,
-    APIParamTable,
     ConfigMatrix,
     CodeVariants,
     ExceptionHierarchy,
+    // Every Markdown table renders through APITable, so pages stay plain
+    // Markdown and no author has to remember to wrap one.
+    table: APITable,
+    APITable,
     ...components,
   };
 }
