@@ -1,0 +1,53 @@
+name: Cache cleanup
+
+# Every CI run on a pull request writes caches scoped to that PR's ref — the
+# docs build alone keys its Next.js cache per commit, so a long-lived branch
+# leaves a trail of entries. Once the PR closes they can never be restored
+# again, but they still count against the repository's 10 GB cache quota and
+# evict entries that master runs are still using. Delete them on close.
+#
+# `pull_request_target` runs in the base repository's context, so the token is
+# writable and this works for fork pull requests too. That is only safe because
+# no step checks out or executes any code from the pull request — the job reads
+# a number from the event payload and calls the API.
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    name: Delete pull request caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # required to delete cache entries
+    steps:
+      - name: Delete caches for this pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          set -euo pipefail
+
+          ids=$(gh cache list --ref "${PR_REF}" --limit 100 --json id --jq '.[].id')
+          if [ -z "${ids}" ]; then
+            echo "No caches for ${PR_REF}."
+            exit 0
+          fi
+
+          count=0
+          for id in ${ids}; do
+            # Keep going if an entry vanished between listing and deletion —
+            # a concurrent run or GitHub's own eviction may have removed it.
+            if gh cache delete "${id}"; then
+              count=$((count + 1))
+            else
+              echo "::warning::could not delete cache ${id}"
+            fi
+          done
+          echo "Deleted ${count} cache entr$([ "${count}" -eq 1 ] && echo y || echo ies) for ${PR_REF}."
