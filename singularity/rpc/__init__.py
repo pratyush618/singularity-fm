@@ -14,12 +14,14 @@ Usage:
 from .exceptions import (
   RPCError,
   RPCAccessDenied,
+  RPCRemoteError,
   RPCServiceNotFound,
   RPCServiceUnavailable,
   RPCMethodNotFound,
 )
 from .models import MethodMeta, LocalServiceEntry, RemoteServiceEntry
 from .registry import RPCRegistry
+from .guard import RPCGuardMiddleware
 from .proxy import (
   RPCProxy,
   ServiceProxy,
@@ -33,6 +35,7 @@ __all__ = [
   # Exceptions
   "RPCError",
   "RPCAccessDenied",
+  "RPCRemoteError",
   "RPCServiceNotFound",
   "RPCServiceUnavailable",
   "RPCMethodNotFound",
@@ -42,6 +45,8 @@ __all__ = [
   "RemoteServiceEntry",
   # Registry
   "RPCRegistry",
+  # Guard
+  "RPCGuardMiddleware",
   # Proxies
   "RPCProxy",
   "ServiceProxy",
