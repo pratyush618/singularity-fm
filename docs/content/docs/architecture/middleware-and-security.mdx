@@ -11,10 +11,6 @@ Singularity's middleware and security layers sit between the incoming request an
 Every request passes through a stack of middleware before reaching the route handler. The following diagram shows the processing order:
 
 ```mermaid
----
-config:
-  layout: elk
----
 flowchart TB
     Request["Incoming\nRequest"] --> CORS["CORS\nMiddleware"]
     CORS --> RateLimit["Rate Limiter\n(100 req/60s)"] & Client["Client"]

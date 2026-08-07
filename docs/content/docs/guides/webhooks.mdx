@@ -13,10 +13,6 @@ A webhook service is a standard Singularity service that extends `BaseWebhook` i
 ### Processing Pipeline
 
 ```mermaid
----
-config:
-  layout: elk
----
 flowchart TB
     A["Incoming POST /api/v1/stripe"] --> B["Extract raw body + headers"]
     B --> C{"verify(headers, raw_body)"}
