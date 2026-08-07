@@ -2,15 +2,183 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
+/* ============================================================
+   Singularity · Midnight theme (ported from the Taskito docs)
+   Dark-first, brand green, IBM Plex. Light mode is warm paper.
+
+   This is the palette's only home. The `--color-fd-*` layer dresses
+   fumadocs, and lib/mermaid-theme.ts resolves the `--dg-*` and ramp
+   tokens off <html> at render time, so diagrams follow any edit here.
+   ============================================================ */
+
 @theme {
-  --color-fd-primary: oklch(0.61 0.13 145);
-  --color-fd-primary-foreground: oklch(0.98 0.005 145);
+  --font-sans: var(--font-ibm-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
+/* --- light (warm paper) ---------------------------------------------- */
 :root {
-  --singularity-accent: #2e7d32;
+  --bg: #f6f4ee;
+  --bg-soft: #fbf9f3;
+  --panel: #ffffff;
+  --panel2: #f2efe7;
+  --panel3: #eae5da;
+  --line: rgba(45, 38, 18, 0.1);
+  --line2: rgba(45, 38, 18, 0.15);
+  --line3: rgba(45, 38, 18, 0.22);
+  --txt: #1b1a15;
+  --txt2: #35332c;
+  --mut: #615d52;
+  --dim: #8b877a;
+  --faint: #bdb9ab;
+
+  --brand: #10a152;
+  --brand-br: #13a44e;
+  --brand-dk: #0a7c3d;
+  --brand-soft: rgba(16, 161, 82, 0.1);
+  --brand-line: rgba(16, 161, 82, 0.26);
+  --cyan: #0d9488;
+  --turquoise: #0d9e8f;
+  --grn: #15a34a;
+  --amber: #c2410c;
+  --red: #dc2626;
+
+  --singularity-accent: var(--brand);
+
+  /* Diagram-only tokens: a node border that reads against a light node fill,
+     and the brand green at the weight actor/note strokes need. */
+  --dg-border: #cfc9ba;
+  --dg-accent: var(--brand);
+
+  --color-fd-background: var(--bg);
+  --color-fd-foreground: var(--txt);
+  --color-fd-muted: var(--panel2);
+  --color-fd-muted-foreground: var(--mut);
+  --color-fd-popover: var(--panel);
+  --color-fd-popover-foreground: var(--txt);
+  --color-fd-card: var(--bg-soft);
+  --color-fd-card-foreground: var(--txt);
+  --color-fd-border: var(--line2);
+  --color-fd-primary: var(--brand);
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-secondary: var(--panel3);
+  --color-fd-secondary-foreground: var(--txt);
+  --color-fd-accent: var(--panel2);
+  --color-fd-accent-foreground: var(--txt);
+  --color-fd-ring: var(--brand);
+  --color-fd-success: var(--grn);
+  --color-fd-warning: var(--amber);
+  --color-fd-error: var(--red);
+  --color-fd-info: var(--cyan);
 }
 
+/* --- dark (midnight, default) ---------------------------------------- */
 .dark {
-  --singularity-accent: #81c784;
+  --bg: #08080c;
+  --bg-soft: #0c0c13;
+  --panel: #0f0f17;
+  --panel2: #13131d;
+  --panel3: #181824;
+  --line: rgba(255, 255, 255, 0.08);
+  --line2: rgba(255, 255, 255, 0.13);
+  --line3: rgba(255, 255, 255, 0.2);
+  --txt: #ececf4;
+  --txt2: #c3c2d4;
+  --mut: #8c8ca3;
+  --dim: #5c5c70;
+  --faint: #3a3a48;
+
+  --brand: #1f9d54;
+  --brand-br: #3bbf72;
+  --brand-dk: #15803d;
+  --brand-soft: rgba(31, 157, 84, 0.12);
+  --brand-line: rgba(31, 157, 84, 0.26);
+  --cyan: #29b8a8;
+  --turquoise: #40e0d0;
+  --grn: #4ec985;
+  --amber: #ffb86b;
+  --red: #ff6b6b;
+
+  --singularity-accent: var(--brand-br);
+
+  --dg-border: #33334a;
+  --dg-accent: var(--brand-br);
+
+  --color-fd-background: var(--bg);
+  --color-fd-foreground: var(--txt);
+  --color-fd-muted: var(--panel2);
+  --color-fd-muted-foreground: var(--mut);
+  --color-fd-popover: var(--panel);
+  --color-fd-popover-foreground: var(--txt);
+  --color-fd-card: var(--panel);
+  --color-fd-card-foreground: var(--txt);
+  --color-fd-border: var(--line2);
+  --color-fd-primary: var(--brand-br);
+  --color-fd-primary-foreground: var(--bg);
+  --color-fd-secondary: var(--panel2);
+  --color-fd-secondary-foreground: var(--txt);
+  --color-fd-accent: var(--panel3);
+  --color-fd-accent-foreground: var(--txt);
+  --color-fd-ring: var(--brand-br);
+  --color-fd-success: var(--grn);
+  --color-fd-warning: var(--amber);
+  --color-fd-error: var(--red);
+  --color-fd-info: var(--cyan);
+}
+
+/* neutral.css greys the sidebar out with a higher-specificity rule; restore
+   the midnight panels so it doesn't read as a different theme. */
+.dark #nd-sidebar {
+  --color-fd-muted: var(--panel2);
+  --color-fd-secondary: var(--panel3);
+  --color-fd-muted-foreground: var(--txt2);
+}
+
+::selection {
+  background: var(--brand);
+  color: #fff;
+}
+
+/* Inline diagram: resets the <button> chrome and fits the chart to the column;
+   a click opens the enlarged overlay (.mermaid-modal). */
+.mermaid-fig {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  width: 100%;
+  margin: 24px 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  cursor: zoom-in;
+}
+.mermaid-fig svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Full-viewport overlay: the diagram opens large (already enlarged) on a dim
+   scrim. `display: grid` + `margin: auto` on the SVG centres it when it fits and
+   never clips the left edge when it overflows (unlike flex centring); the very
+   rare wider-than-viewport chart then scrolls inside the overlay. */
+.mermaid-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  margin: 0;
+  padding: 32px;
+  border: 0;
+  display: grid;
+  overflow: auto;
+  cursor: zoom-out;
+  background: rgba(8, 8, 12, 0.74);
+  backdrop-filter: blur(3px);
+}
+.mermaid-modal svg {
+  height: 84vh;
+  width: auto;
+  max-width: none;
+  margin: auto;
 }
