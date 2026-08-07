@@ -36,10 +36,6 @@ class Acquire:
 The following diagram shows how Acquire connects to infrastructure resources and how the Manager distributes it to services:
 
 ```mermaid
----
-config:
-  layout: elk
----
 flowchart LR
     Acquire["Acquire Container"] --> Settings["settings\n(Pydantic BaseSettings)"] & DB["db_session\n(async_sessionmaker)"] & Tasks["tasks\n(TaskRunner)"] & WSM["ws_manager\n(WebSocketManager)"] & SyncCache["cache\n(In-memory Cache)"] & AsyncCache["deps_cache\n(Redis / InMemoryAsync)"] & Logger["logger\n(Loguru)"] & Schemas["schemas\n(Auto-discovered)"] & Utils["utils\n(Auth, ModuleLoader)"]
     Manager["Service Manager"] -- inject --> UserSvc["UserService(acquire)"] & PaymentSvc["PaymentsService(acquire)"] & WebhookSvc["WebhookService(acquire)"]

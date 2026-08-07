@@ -38,18 +38,6 @@ Singularity takes a different approach:
 The following diagram shows every major component in the system and how they connect. External clients and webhook providers enter through the FastAPI layer. The Manager orchestrates service registration and dependency injection. The RPC Registry handles both local in-process calls and remote HTTP discovery via Redis. Background tasks flow through Redis into Celery workers.
 
 ```mermaid
----
-config:
-  layout: elk
-  theme: dark
-  themeVariables:
-    primaryColor: '#1f1f1f'
-    edgeLabelBackground: '#1f1f1f'
-    mainBkg: '#121212'
-    clusterBkg: '#1a1a1a'
-    clusterBorder: '#333333'
-    lineColor: '#e0e0e0'
----
 flowchart TB
  subgraph ClientLayer["External Access"]
         Client(["Client / Browser"])
@@ -108,13 +96,6 @@ flowchart TB
      Worker:::worker
      CLI:::cli
      Remote:::rpc
-    classDef client fill:#0d47a1,stroke:#64b5f6,color:#ffffff,stroke-width:2px
-    classDef app fill:#1b5e20,stroke:#69f0ae,color:#ffffff,stroke-width:2px
-    classDef infra fill:#4a148c,stroke:#e040fb,color:#ffffff,stroke-width:2px
-    classDef worker fill:#e65100,stroke:#ffb74d,color:#ffffff,stroke-width:2px
-    classDef rpc fill:#006064,stroke:#4dd0e1,color:#ffffff,stroke-width:2px
-    classDef cli fill:#37474f,stroke:#90a4ae,color:#ffffff,stroke-width:2px
-    classDef placeholder fill:none,stroke:#b0bec5,stroke-width:2px,stroke-dasharray: 5 5,color:#b0bec5
 ```
 
 ---

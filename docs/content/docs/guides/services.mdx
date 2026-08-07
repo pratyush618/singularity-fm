@@ -11,10 +11,6 @@ Services are the core building blocks of a Singularity application. Each service
 When the application starts, the `Manager` recursively scans `services/` for `service.py` files. Every directory that contains a `service.py` is treated as a service. Directories starting with `__` (like `__base` and `__pycache__`) and entries listed in the `.services_disabled` file are skipped.
 
 ```mermaid
----
-config:
-  layout: elk
----
 flowchart TB
     A["Manager.register_services()"] --> B["Load .services_disabled"]
     B --> C["Scan services/ recursively"]
@@ -401,7 +397,7 @@ class OrdersService:
 ```
 
 <Callout type="info">
-  The blacklist is enforced at call time. If `"analytics"` is in the `blacklist`, then `rpc("analytics").payments.charge(...)` raises `RPCAccessDenied`. See the [RPC guide](/guides/rpc) for full details on blacklisting, remote calls, and the heartbeat system.
+  The blacklist is enforced at call time. If `"analytics"` is in the `blacklist`, then `rpc("analytics").payments.charge(...)` raises `RPCAccessDenied`. See the [RPC guide](/docs/guides/rpc/) for full details on blacklisting, remote calls, and the heartbeat system.
 </Callout>
 
 ## Hooks
@@ -431,7 +427,7 @@ class UsersService:
 Services can also define async `setup()` and `teardown()` lifecycle methods, and declare `service_events` for automatic WebSocket broadcasts on CRUD operations.
 
 <Callout type="info">
-  See the full [Hooks & Lifecycle guide](/guides/hooks/) for execution flow diagrams, all hook patterns, service events, and complete examples.
+  See the full [Hooks & Lifecycle guide](/docs/guides/hooks/) for execution flow diagrams, all hook patterns, service events, and complete examples.
 </Callout>
 
 ## The Acquire Container

@@ -41,10 +41,6 @@ sequenceDiagram
 When a task finishes, every channel listed in the task's `notify` parameter receives the result. Channels run independently -- one failure does not block the others.
 
 ```mermaid
----
-config:
-  layout: dagre
----
 flowchart TB
     Result["Task Result"] --> Log["Log Channel"] & CB["Callback Channel"] & WS["WebSocket Channel"] & WH["Webhook Channel"]
     Log --> Console["Loguru structured log"]

@@ -90,10 +90,6 @@ from singularity.core.hooks import HookContext
 ## Execution Flow
 
 ```mermaid
----
-config:
-  layout: elk
----
 flowchart TB
     A["Request"] --> B@{ label: "before 'all' hooks" }
     B --> C@{ label: "before 'method' hooks" }
