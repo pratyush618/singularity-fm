@@ -2,7 +2,7 @@
 Internal data classes for RPC.
 """
 
-from typing import Any
+from typing import Any, Callable
 
 
 class MethodMeta:
@@ -30,7 +30,7 @@ class MethodMeta:
 class LocalServiceEntry:
   """A locally registered RPC service."""
 
-  __slots__ = ("instance", "methods", "blacklist", "endpoint_prefix", "path_segments")
+  __slots__ = ("instance", "methods", "blacklist", "endpoint_prefix", "route_prefix", "path_segments", "callables")
 
   def __init__(
     self,
@@ -38,13 +38,21 @@ class LocalServiceEntry:
     methods: dict[str, MethodMeta],
     blacklist: list[str],
     endpoint_prefix: str,
+    route_prefix: str,
     path_segments: list[str],
+    callables: dict[str, Callable] | None = None,
   ):
     self.instance = instance
     self.methods = methods
     self.blacklist = blacklist
     self.endpoint_prefix = endpoint_prefix
+    """Absolute URL prefix advertised to remote callers."""
+    self.route_prefix = route_prefix
+    """Local path this service is mounted at (e.g. ``/api/v1/payments``)."""
     self.path_segments = path_segments
+    self.callables = callables or {}
+    """Hook-wrapped endpoints by method name, so local RPC runs the same
+    hook, cache, and event chain an HTTP request would."""
 
 
 class RemoteServiceEntry:
