@@ -19,46 +19,46 @@ when their extra is missing.
 from contextlib import suppress
 
 with suppress(ImportError):  # [sql] extra not installed
-  from .postgres import (
-    CRUD,
-    Base,
-    UUIDMixin,
-    async_session,
-    get_async_engine,
-    get_async_session,
-    get_db,
-    get_sync_engine,
-    get_sync_session,
-    sync_session,
-  )
+    from .postgres import (
+        CRUD,
+        Base,
+        UUIDMixin,
+        async_session,
+        get_async_engine,
+        get_async_session,
+        get_db,
+        get_sync_engine,
+        get_sync_session,
+        sync_session,
+    )
 
 with suppress(ImportError):  # [mongo] extra not installed
-  from .mongo import (
-    Document,
-    TimestampedDocument,
-    close_mongo,
-    get_mongo_client,
-    get_mongo_database,
-    init_mongo,
-  )
+    from .mongo import (
+        Document,
+        TimestampedDocument,
+        close_mongo,
+        get_mongo_client,
+        get_mongo_database,
+        init_mongo,
+    )
 
 __all__ = [
-  # Postgres
-  "Base",
-  "CRUD",
-  "UUIDMixin",
-  "async_session",
-  "get_async_engine",
-  "get_async_session",
-  "get_db",
-  "get_sync_engine",
-  "get_sync_session",
-  "sync_session",
-  # Mongo
-  "Document",
-  "TimestampedDocument",
-  "close_mongo",
-  "get_mongo_client",
-  "get_mongo_database",
-  "init_mongo",
+    # Postgres
+    "Base",
+    "CRUD",
+    "UUIDMixin",
+    "async_session",
+    "get_async_engine",
+    "get_async_session",
+    "get_db",
+    "get_sync_engine",
+    "get_sync_session",
+    "sync_session",
+    # Mongo
+    "Document",
+    "TimestampedDocument",
+    "close_mongo",
+    "get_mongo_client",
+    "get_mongo_database",
+    "init_mongo",
 ]

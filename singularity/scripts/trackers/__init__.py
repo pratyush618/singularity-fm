@@ -22,42 +22,42 @@ from typing import TYPE_CHECKING
 from .protocol import ScriptTracker
 
 if TYPE_CHECKING:
-  from singularity.config import Settings
+    from singularity.config import Settings
 
 
 def auto_tracker(settings: Settings | None = None) -> ScriptTracker:
-  """Pick a tracker based on which extras + env vars are configured.
+    """Pick a tracker based on which extras + env vars are configured.
 
-  Order of preference:
+    Order of preference:
 
-  1. ``MONGO_URL`` + ``MONGO_DB_NAME`` set and ``[mongo]`` installed → Mongo
-  2. ``[sql]`` installed → Postgres
-  3. Otherwise → noop (warns at startup, never persists)
-  """
-  from singularity.common.logger import log as logger
-  from singularity.config import get_settings
+    1. ``MONGO_URL`` + ``MONGO_DB_NAME`` set and ``[mongo]`` installed → Mongo
+    2. ``[sql]`` installed → Postgres
+    3. Otherwise → noop (warns at startup, never persists)
+    """
+    from singularity.common.logger import log as logger
+    from singularity.config import get_settings
 
-  s = settings or get_settings()
+    s = settings or get_settings()
 
-  if getattr(s, "mongo_url", None) and getattr(s, "mongo_db_name", None):
+    if getattr(s, "mongo_url", None) and getattr(s, "mongo_db_name", None):
+        try:
+            from .mongo import MongoScriptTracker
+        except ImportError:
+            logger.warning("Scripts: MONGO_URL is set but the [mongo] extra is not installed; falling back to Postgres.")
+        else:
+            return MongoScriptTracker()
+
     try:
-      from .mongo import MongoScriptTracker
+        from .postgres import PostgresScriptTracker
     except ImportError:
-      logger.warning("Scripts: MONGO_URL is set but the [mongo] extra is not installed; falling back to Postgres.")
+        pass
     else:
-      return MongoScriptTracker()
+        return PostgresScriptTracker()
 
-  try:
-    from .postgres import PostgresScriptTracker
-  except ImportError:
-    pass
-  else:
-    return PostgresScriptTracker()
+    from .noop import NoopScriptTracker
 
-  from .noop import NoopScriptTracker
-
-  logger.warning("Scripts: no database extra installed; using noop tracker. Install singularity-fm[sql] or [mongo] to enable execution tracking.")
-  return NoopScriptTracker()
+    logger.warning("Scripts: no database extra installed; using noop tracker. Install singularity-fm[sql] or [mongo] to enable execution tracking.")
+    return NoopScriptTracker()
 
 
 __all__ = ["ScriptTracker", "auto_tracker"]

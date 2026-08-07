@@ -11,20 +11,20 @@ from unittest.mock import AsyncMock, MagicMock
 
 
 class TestAcquire:
-  """Mock Acquire for unit testing services."""
+    """Mock Acquire for unit testing services."""
 
-  def __init__(self, settings: dict[str, Any] | None = None, **overrides: Any):
-    self.settings = SimpleNamespace(**(settings or {}))
-    self.db_session = AsyncMock()
-    self.mongo = AsyncMock()
-    self.logger = MagicMock()
-    self.cache = MagicMock()
-    self.deps_cache = MagicMock()
-    self.ws_manager = MagicMock()
-    self.tasks = MagicMock()
-    self.services: dict = {}
-    self.schemas: dict = {}
-    self.utils = MagicMock()
+    def __init__(self, settings: dict[str, Any] | None = None, **overrides: Any):
+        self.settings = SimpleNamespace(**(settings or {}))
+        self.db_session = AsyncMock()
+        self.mongo = AsyncMock()
+        self.logger = MagicMock()
+        self.cache = MagicMock()
+        self.deps_cache = MagicMock()
+        self.ws_manager = MagicMock()
+        self.tasks = MagicMock()
+        self.services: dict = {}
+        self.schemas: dict = {}
+        self.utils = MagicMock()
 
-    for key, value in overrides.items():
-      setattr(self, key, value)
+        for key, value in overrides.items():
+            setattr(self, key, value)
