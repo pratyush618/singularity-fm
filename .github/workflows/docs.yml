@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       # pnpm version comes from `packageManager` in docs/package.json.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: docs/package.json
       - uses: actions/setup-node@v6
@@ -61,7 +61,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Restore Next.js build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: docs/.next/cache
           # Exact key is per-commit so every run saves a fresh entry; the
@@ -86,7 +86,7 @@ jobs:
             || { echo "::error::sitemap.xml does not use ${NEXT_PUBLIC_SITE_URL}"; exit 1; }
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: docs/out
 
@@ -105,4 +105,4 @@ jobs:
     steps:
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
