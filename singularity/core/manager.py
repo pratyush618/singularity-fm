@@ -6,9 +6,14 @@ import os
 from typing import Any, Dict, Optional, Type
 
 from fastapi import APIRouter, FastAPI, WebSocket
+from starlette.websockets import WebSocketState
 
 from singularity.common.logger import log as logger
+from singularity.config import get_settings
 from singularity.rpc import get_registry
+from singularity.rpc.guard import RPCGuardMiddleware
+from singularity.rpc.registry import CORE_METHODS
+from singularity.rpc.transport import close_clients
 from .acquire import Acquire
 from .discovery import DISABLED_FILE
 from .hooks import _get_visibility, _wrap_with_hooks
@@ -42,7 +47,7 @@ class Manager:
       raise FileNotFoundError(f"Middlewares directory not found: {self.mws_dir}")
     self.acquire = acquire or Acquire(services_dir=self.services_dir)
     self.ws_routes: Dict[str, Type] = {}
-    self._rpc_pending: list[tuple[str, Any, list[str]]] = []  # (name, instance, path_segments)
+    self._rpc_pending: list[tuple[str, Any, list[str], dict[str, Any]]] = []  # (name, instance, path_segments, callables)
     self._lifecycle_services: list[Any] = []  # services with setup()/teardown()
     self._heartbeat_task: Optional[asyncio.Task] = None
 
@@ -130,11 +135,6 @@ class Manager:
         # Inject service name to enable rpc.remote() usage
         service_instance._service_name = path_segments[-1]
 
-        # Collect RPC-exposed services for registration after all are loaded
-        if getattr(service_class, "rpc_exposed", False):
-          service_name = path_segments[-1]
-          self._rpc_pending.append((service_name, service_instance, list(path_segments)))
-
         # Register event bus subscribers
         subscribe_map: dict = getattr(service_instance, "subscribe", {})
         if subscribe_map:
@@ -171,31 +171,42 @@ class Manager:
         if hasattr(service_instance, "setup") or hasattr(service_instance, "teardown"):
           self._lifecycle_services.append(service_instance)
 
-        # Register core methods (GET, POST, PUT, DELETE) — wrapped with hooks
-        for method in ["get", "post", "put", "delete"]:
+        # Wrap every non-private endpoint once. Public ones also become HTTP
+        # routes; protected ones stay RPC-only but still run their hooks.
+        rpc_callables: dict[str, Any] = {}
+
+        def expose(method_name: str, http_method: str, sub_path: str) -> None:
+          visibility = _get_visibility(service_instance, method_name)
+          if visibility == "private":
+            return
+          wrapped = _wrap_with_hooks(service_instance, method_name, getattr(service_instance, method_name))
+          rpc_callables[method_name] = wrapped
+          if visibility == "public":
+            router.add_api_route(path=f"/{sub_path}" if sub_path else "", endpoint=wrapped, methods=[http_method.upper()])
+
+        # Core methods (GET, POST, PUT, DELETE, PATCH) at the service base path
+        for method in CORE_METHODS:
           if hasattr(service_instance, method):
-            if _get_visibility(service_instance, method) != "public":
-              continue
-            endpoint = getattr(service_instance, method)
-            wrapped = _wrap_with_hooks(service_instance, method, endpoint)
-            router.add_api_route(path="", endpoint=wrapped, methods=[method.upper()])
+            expose(method, method, "")
 
-        # Register exposed methods specified in http_exposed — wrapped with hooks
-        if hasattr(service_instance, "http_exposed"):
-          for route in service_instance.http_exposed:
-            # register ws routes
-            self.register_ws_routes(router, service_instance, path_segments[-1])
-            http_method, sub_path = route.split("=")
-            endpoint_name = f"{http_method}_{sub_path}"
-            if hasattr(service_instance, endpoint_name):
-              if _get_visibility(service_instance, endpoint_name) != "public":
-                continue
-              endpoint = getattr(service_instance, endpoint_name)
-              wrapped = _wrap_with_hooks(service_instance, endpoint_name, endpoint)
-              router.add_api_route(path=f"/{sub_path}", endpoint=wrapped, methods=[http_method.upper()])
+        # Methods declared in http_exposed, plus any WebSocket routes
+        self.register_ws_routes(router, service_instance, path_segments[-1])
+        for route in getattr(service_instance, "http_exposed", []):
+          if "=" not in route:
+            logger.warning(f"Malformed http_exposed entry '{route}' on {service_class.__name__} — expected 'method=path'")
+            continue
+          http_method, sub_path = route.split("=", 1)
+          if http_method.lower() == "ws":
+            continue  # already handled by register_ws_routes
+          endpoint_name = f"{http_method}_{sub_path}"
+          if hasattr(service_instance, endpoint_name):
+            expose(endpoint_name, http_method, sub_path)
 
-        if router:
-          self.app.include_router(router)
+        # Collect RPC-exposed services for registration after all are loaded
+        if getattr(service_class, "rpc_exposed", False):
+          self._rpc_pending.append((path_segments[-1], service_instance, list(path_segments), rpc_callables))
+
+        self.app.include_router(router)
     except ModuleNotFoundError as e:
       logger.warning(
         f"Service import failed: {module_path} — {e}",
@@ -230,27 +241,36 @@ class Manager:
 
   def _init_rpc(self) -> None:
     """Initialize the RPC registry with all collected rpc_exposed services."""
-    if not self._rpc_pending:
-      return
-
+    settings = get_settings()
     registry = get_registry()
-    for name, instance, path_segments in self._rpc_pending:
-      registry.register(name, instance, path_segments)
 
-    # Log the generated spec
-    spec = registry.generate_spec()
-    logger.info(f"RPC: Spec generated for {len(spec['services'])} service(s)")
+    for name, instance, path_segments, callables in self._rpc_pending:
+      registry.register(name, instance, path_segments, prefix=self.prefix, callables=callables)
 
-    # Async publishing/discovery is now handled in startup()
-    logger.info(f"RPC: Spec generated for {len(spec['services'])} service(s). Waiting for startup...")
+    # Enforces the blacklist at the receiving end, and API keys when enabled.
+    if self._rpc_pending or settings.rpc_require_api_key:
+      self.app.add_middleware(
+        RPCGuardMiddleware,
+        registry=registry,
+        require_api_key=settings.rpc_require_api_key,
+        api_keys=settings.accepted_rpc_api_keys,
+      )
+
+    if self._rpc_pending:
+      spec = registry.generate_spec()
+      logger.info(f"RPC: Spec generated for {len(spec['services'])} service(s). Publishing on startup.")
 
   async def _heartbeat_loop(self) -> None:
-    """Periodically refresh RPC registry keys in Redis."""
+    """Periodically refresh this node's Redis registration and re-scan for peers."""
+    settings = get_settings()
     registry = get_registry()
     while True:
-      await asyncio.sleep(30)
+      await asyncio.sleep(settings.rpc_heartbeat_interval)
       try:
-        await registry.publish_to_redis(ttl=60)
+        await registry.publish_to_redis(ttl=settings.rpc_spec_ttl)
+        # Re-scan so peers that started or died since the last beat are picked
+        # up or dropped, rather than the cache going stale until restart.
+        await registry.discover_remote()
       except Exception as e:
         logger.warning(f"RPC heartbeat failed: {e}")
 
@@ -281,9 +301,10 @@ class Manager:
     # Optional: MongoDB — ping the server + register Beanie documents
     await self._init_mongo_if_configured()
 
+    settings = get_settings()
     registry = get_registry()
     try:
-      await registry.publish_to_redis(ttl=60)
+      await registry.publish_to_redis(ttl=settings.rpc_spec_ttl)
       await registry.discover_remote()
 
       heartbeat_disabled = os.environ.get("SINGULARITY_NO_HEARTBEAT", "").strip() == "1"
@@ -293,7 +314,7 @@ class Manager:
         logger.info("RPC: Heartbeat skipped (no RPC services registered)")
       else:
         self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
-        logger.info("RPC: Heartbeat loop started (30s interval, 60s TTL)")
+        logger.info(f"RPC: Heartbeat loop started ({settings.rpc_heartbeat_interval}s interval, {settings.rpc_spec_ttl}s TTL)")
     except Exception as e:
       logger.error(f"Manager startup failed: {e}")
 
@@ -395,33 +416,42 @@ class Manager:
     registry = get_registry()
     try:
       await registry.remove_from_redis()
+      await registry.close()
     except Exception as e:
       logger.error(f"Manager shutdown failed: {e}")
 
+    # Release pooled HTTP connections used by outbound RPC.
+    try:
+      await close_clients()
+    except Exception as e:
+      logger.warning(f"RPC transport shutdown failed: {e}")
+
   def register_ws_routes(self, router: APIRouter, service_instance: Any, service_name: str) -> None:
-    """Register WebSocket routes for a service."""
-    for route in service_instance.http_exposed:
+    """Register WebSocket routes declared as ``ws=<path>`` in http_exposed."""
+    for route in getattr(service_instance, "http_exposed", []):
       if not route.startswith("ws="):
         continue
 
-      _, sub_path = route.split("=")
+      _, sub_path = route.split("=", 1)
       endpoint_name = f"ws_{sub_path}"
+      endpoint = getattr(service_instance, endpoint_name, None)
+      if endpoint is None:
+        logger.warning(f"WebSocket route '{route}' declared on '{service_name}' but {endpoint_name}() is not defined")
+        continue
 
-      if hasattr(service_instance, endpoint_name):
-        endpoint = getattr(service_instance, endpoint_name)
+      router.add_api_websocket_route(path=f"/{sub_path}", endpoint=self._wrap_ws_endpoint(endpoint, service_name))
+      self.ws_routes[f"{service_name}.{sub_path}"] = endpoint
 
-        # Create WebSocket endpoint wrapper
-        async def ws_endpoint(websocket: WebSocket) -> None:
-          try:
-            await endpoint(websocket)
-          except Exception as e:
-            # Log error
-            logger.debug(f"WebSocket error in {service_name}: {str(e)}")
-            if websocket.client_state.CONNECTED:
-              await websocket.close(code=4000, reason=str(e))
+  @staticmethod
+  def _wrap_ws_endpoint(endpoint: Any, service_name: str) -> Any:
+    """Wrap a WebSocket handler so unhandled errors close the socket cleanly."""
 
-        # Register WebSocket route
-        router.add_api_websocket_route(path=f"/{sub_path}", endpoint=endpoint)
+    async def ws_endpoint(websocket: WebSocket) -> None:
+      try:
+        await endpoint(websocket)
+      except Exception as e:
+        logger.debug(f"WebSocket error in {service_name}: {e}")
+        if websocket.client_state == WebSocketState.CONNECTED:
+          await websocket.close(code=4000, reason=str(e)[:120])
 
-        # Store WebSocket route for reference
-        self.ws_routes[f"{service_name}.{sub_path}"] = endpoint
+    return ws_endpoint
