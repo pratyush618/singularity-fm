@@ -1,5 +1,5 @@
 ---
-title: Service API Reference
+title: Service API
 description: Complete API reference for the service layer — Manager, Acquire, ServiceDiscovery, ServiceGenerator, BaseWebhook, and WebSocketManager.
 ---
 
@@ -17,37 +17,31 @@ The Manager is the central orchestrator. It scans for services and middlewares, 
 
 ### Constructor
 
-<APIParamTable
-  params={[
-    { name: "app", type: "FastAPI", default: "(required)", description: "The FastAPI application instance" },
-    { name: "prefix", type: "str", default: '"/api"', description: "Base URL prefix for all service routers" },
-  ]}
-/>
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `app` | `FastAPI` | _(required)_ | The FastAPI application instance |
+| `prefix` | `str` | `"/api"` | Base URL prefix for all service routers |
 
 ### Attributes
 
-<APIParamTable
-  params={[
-    { name: "app", type: "FastAPI", description: "The FastAPI application instance" },
-    { name: "prefix", type: "str", description: "Base URL prefix for all services" },
-    { name: "acquire", type: "Acquire", description: "The shared dependency injection container" },
-    { name: "services_dir", type: "str", description: "Absolute path to the services/ directory" },
-    { name: "mws_dir", type: "str", description: "Absolute path to the singularity/middleware/ directory" },
-    { name: "ws_routes", type: "Dict[str, Type]", description: "Registered WebSocket route endpoints" },
-  ]}
-/>
+| Attribute | Type | Description |
+|-----------|------|-------------|
+| `app` | `FastAPI` | The FastAPI application instance |
+| `prefix` | `str` | Base URL prefix for all services |
+| `acquire` | `Acquire` | The shared dependency injection container |
+| `services_dir` | `str` | Absolute path to the `services/` directory |
+| `mws_dir` | `str` | Absolute path to the `singularity/middleware/` directory |
+| `ws_routes` | `Dict[str, Type]` | Registered WebSocket route endpoints |
 
 ### Methods
 
-<APIParamTable
-  params={[
-    { name: "register_services()", type: "None", description: "Recursively scan services_dir, import each service.py, inject Acquire, register routers and RPC entries." },
-    { name: "register_middlewares()", type: "None", description: "Scan mws_dir for middleware modules, instantiate each Middleware class, and add to the FastAPI app." },
-    { name: "startup()", type: "None", description: "Async. Publishes RPC spec to Redis, discovers remote services, and starts the heartbeat loop (30s interval, 60s TTL)." },
-    { name: "shutdown()", type: "None", description: "Async. Cancels the heartbeat task and removes RPC specs from Redis." },
-    { name: "register_ws_routes(router, service_instance, service_name)", type: "None", description: "Extract ws= entries from http_exposed and register WebSocket endpoints on the router. Parameters: router (APIRouter), service_instance (Any), service_name (str)." },
-  ]}
-/>
+| Method | Parameters | Return Type | Description |
+|--------|------------|-------------|-------------|
+| `register_services()` | _(none)_ | `None` | Recursively scan `services_dir`, import each `service.py`, inject `Acquire`, register routers and RPC entries. |
+| `register_middlewares()` | _(none)_ | `None` | Scan `mws_dir` for middleware modules, instantiate each `Middleware` class, and add to the FastAPI app. |
+| `startup()` | _(none)_ | `None` | Async. Publishes the RPC spec to Redis, discovers remote services, and starts the heartbeat loop (30s interval, 60s TTL). |
+| `shutdown()` | _(none)_ | `None` | Async. Cancels the heartbeat task and removes RPC specs from Redis. |
+| `register_ws_routes(router, service_instance, service_name)` | `router: APIRouter`, `service_instance: Any`, `service_name: str` | `None` | Extract `ws=` entries from `http_exposed` and register WebSocket endpoints on the router. |
 
 <Callout type="info">
 `register_services()` also calls `_init_rpc()` internally, which registers all `rpc_exposed` services with the `RPCRegistry`. You do not need to call `_init_rpc()` yourself.
@@ -67,20 +61,18 @@ Takes no parameters. All resources are initialized internally.
 
 ### Available Resources
 
-<APIParamTable
-  params={[
-    { name: "db_session", type: "async_sessionmaker", description: "Async database session factory (SQLAlchemy async_sessionmaker)" },
-    { name: "schemas", type: "dict", description: "Auto-discovered schema classes (loaded from schema.py files)" },
-    { name: "services", type: "dict", description: "Auto-discovered service classes (loaded from service.py files)" },
-    { name: "settings", type: "Settings", description: "Pydantic settings instance (loaded from .env)" },
-    { name: "utils", type: "module", description: "The utils module (auth helpers, module loader, etc.)" },
-    { name: "logger", type: "loguru.Logger", description: "Pre-configured Loguru logger instance" },
-    { name: "cache", type: "Cache", description: "In-memory cache instance" },
-    { name: "deps_cache", type: "deps_cache", description: "Dependency-level cache instance" },
-    { name: "ws_manager", type: "WebSocketManager", description: "WebSocket connection manager" },
-    { name: "tasks", type: "TaskRunner", description: "Background task runner (auto-discovers tasks on init)" },
-  ]}
-/>
+| Resource | Type | Description |
+|----------|------|-------------|
+| `db_session` | `async_sessionmaker` | Async database session factory (SQLAlchemy `async_sessionmaker`) |
+| `schemas` | `dict` | Auto-discovered schema classes (loaded from `schema.py` files) |
+| `services` | `dict` | Auto-discovered service classes (loaded from `service.py` files) |
+| `settings` | `Settings` | Pydantic settings instance (loaded from `.env`) |
+| `utils` | `module` | The utils module (auth helpers, module loader, etc.) |
+| `logger` | `loguru.Logger` | Pre-configured Loguru logger instance |
+| `cache` | `Cache` | In-memory cache instance |
+| `deps_cache` | `deps_cache` | Dependency-level cache instance |
+| `ws_manager` | `WebSocketManager` | WebSocket connection manager |
+| `tasks` | `TaskRunner` | Background task runner (auto-discovers tasks on init) |
 
 <Callout type="info">
 Services that do not need dependency injection can omit `acquire` from their `__init__` signature entirely. The Manager will detect this and instantiate the service without it.
@@ -100,18 +92,16 @@ Takes no parameters. Automatically resolves `services_dir` from its own file loc
 
 ### Methods
 
-<APIParamTable
-  params={[
-    { name: "discover_all(include_core)", type: "list[ServiceInfo]", default: "include_core: bool = False", description: "Scan the services directory recursively and return metadata for all discovered services. Core services (e.g. ws) are excluded unless include_core=True." },
-    { name: "get_service_info(name)", type: "Optional[ServiceInfo]", default: "name: str", description: "Get info for a specific service by name or path (e.g. \"payments\" or \"v1/payments\"). Includes core services in lookup." },
-    { name: "build_dependency_graph(include_core)", type: "dict", default: "include_core: bool = False", description: "Build a dependency graph with keys: nodes, edges (RPC), remote_edges (Microservice), blocked (blacklist entries)." },
-    { name: "get_disabled_services()", type: "set[str]", description: "Read the set of disabled service paths from .services_disabled." },
-    { name: "disable_service(name)", type: "None", default: "name: str", description: "Add a service to the disabled list." },
-    { name: "enable_service(name)", type: "None", default: "name: str", description: "Remove a service from the disabled list." },
-    { name: "is_disabled(name)", type: "bool", default: "name: str", description: "Check if a service is currently disabled." },
-    { name: "service_exists(name)", type: "bool", default: "name: str", description: "Check if a service directory with service.py exists on disk." },
-  ]}
-/>
+| Method | Parameters | Return Type | Description |
+|--------|------------|-------------|-------------|
+| `discover_all(include_core)` | `include_core: bool = False` | `list[ServiceInfo]` | Scan the services directory recursively and return metadata for all discovered services. Core services (e.g. `ws`) are excluded unless `include_core=True`. |
+| `get_service_info(name)` | `name: str` | `Optional[ServiceInfo]` | Get info for a specific service by name or path (e.g. `"payments"` or `"v1/payments"`). Includes core services in lookup. |
+| `build_dependency_graph(include_core)` | `include_core: bool = False` | `dict` | Build a dependency graph with keys: `nodes`, `edges` (RPC), `remote_edges` (Microservice), `blocked` (blacklist entries). |
+| `get_disabled_services()` | _(none)_ | `set[str]` | Read the set of disabled service paths from `.services_disabled`. |
+| `disable_service(name)` | `name: str` | `None` | Add a service to the disabled list. |
+| `enable_service(name)` | `name: str` | `None` | Remove a service from the disabled list. |
+| `is_disabled(name)` | `name: str` | `bool` | Check if a service is currently disabled. |
+| `service_exists(name)` | `name: str` | `bool` | Check if a service directory with `service.py` exists on disk. |
 
 ### Dependency Graph Return Structure
 
@@ -144,27 +134,25 @@ A dataclass holding metadata about a discovered service. Returned by `ServiceDis
 
 ### Fields
 
-<APIParamTable
-  params={[
-    { name: "name", type: "str", default: "(required)", description: "The service name (last path segment, e.g. \"payments\")" },
-    { name: "path", type: "Path", default: "(required)", description: "Absolute filesystem path to service.py" },
-    { name: "path_segments", type: "list[str]", default: "(required)", description: "Directory segments (e.g. [\"v1\", \"payments\"])" },
-    { name: "module_path", type: "str", default: "(required)", description: "Python import path (e.g. \"services.v1.payments.service\")" },
-    { name: "api_endpoint", type: "str", default: "(required)", description: "API URL (e.g. \"/api/v1/payments\")" },
-    { name: "class_name", type: "str", default: "(required)", description: "The service class name (e.g. \"PaymentsService\")" },
-    { name: "methods", type: "list[str]", default: "[]", description: "HTTP methods (e.g. [\"GET\", \"POST\"])" },
-    { name: "http_exposed", type: "list[str]", default: "[]", description: "Custom route declarations (e.g. [\"get=status\", \"ws=events\"])" },
-    { name: "rpc_exposed", type: "bool", default: "False", description: "Whether the service is exposed for RPC" },
-    { name: "blacklist", type: "list[str]", default: "[]", description: "Services blocked from calling this service via RPC" },
-    { name: "docstring", type: "Optional[str]", default: "None", description: "First line of the service class docstring" },
-    { name: "is_disabled", type: "bool", default: "False", description: "Whether the service is in the disabled list" },
-    { name: "is_core", type: "bool", default: "False", description: "Whether the service is a framework core service" },
-    { name: "is_webhook", type: "bool", default: "False", description: "Whether the service inherits from BaseWebhook or defines events" },
-    { name: "webhook_events", type: "list[str]", default: "[]", description: "Event type keys from the events dict" },
-    { name: "rpc_dependencies", type: "list[str]", default: "[]", description: "Services this service depends on via RPC descriptors" },
-    { name: "remote_dependencies", type: "list[dict[str, Any]]", default: "[]", description: "Remote microservice dependencies (attr, host_url, service_name)" },
-  ]}
-/>
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `name` | `str` | _(required)_ | The service name (last path segment, e.g. `"payments"`) |
+| `path` | `Path` | _(required)_ | Absolute filesystem path to `service.py` |
+| `path_segments` | `list[str]` | _(required)_ | Directory segments (e.g. `["v1", "payments"]`) |
+| `module_path` | `str` | _(required)_ | Python import path (e.g. `"services.v1.payments.service"`) |
+| `api_endpoint` | `str` | _(required)_ | API URL (e.g. `"/api/v1/payments"`) |
+| `class_name` | `str` | _(required)_ | The service class name (e.g. `"PaymentsService"`) |
+| `methods` | `list[str]` | `[]` | HTTP methods (e.g. `["GET", "POST"]`) |
+| `http_exposed` | `list[str]` | `[]` | Custom route declarations (e.g. `["get=status", "ws=events"]`) |
+| `rpc_exposed` | `bool` | `False` | Whether the service is exposed for RPC |
+| `blacklist` | `list[str]` | `[]` | Services blocked from calling this service via RPC |
+| `docstring` | `Optional[str]` | `None` | First line of the service class docstring |
+| `is_disabled` | `bool` | `False` | Whether the service is in the disabled list |
+| `is_core` | `bool` | `False` | Whether the service is a framework core service |
+| `is_webhook` | `bool` | `False` | Whether the service inherits from `BaseWebhook` or defines `events` |
+| `webhook_events` | `list[str]` | `[]` | Event type keys from the `events` dict |
+| `rpc_dependencies` | `list[str]` | `[]` | Services this service depends on via RPC descriptors |
+| `remote_dependencies` | `list[dict[str, Any]]` | `[]` | Remote microservice dependencies (`attr`, `host_url`, `service_name`) |
 
 ---
 
@@ -180,31 +168,27 @@ Takes no parameters. Resolves `services_dir` from its own file location.
 
 ### Methods
 
-<APIParamTable
-  params={[
-    { name: "validate_service_name(name)", type: "tuple[bool, Optional[str]]", default: "name: str", description: "Validate a service name. Returns (True, None) on success or (False, error_message) on failure. Checks snake_case, reserved names, Python keywords, and existence." },
-    { name: "generate_class_name(service_name)", type: "str", default: "service_name: str", description: "Generate a PascalCase class name from the last path segment (e.g. \"v1/user_profiles\" becomes \"UserProfilesService\")." },
-    { name: "generate_template(...)", type: "str", description: "Generate the full Python source code for a service file. See parameters below." },
-    { name: "create_service(...)", type: "Path", description: "Create the service directory, write service.py, and return the file path. See parameters below." },
-    { name: "delete_service(name, hard)", type: "Path", description: "Delete (hard) or soft-disable a service. Returns the service directory path." },
-  ]}
-/>
+| Method | Parameters | Return Type | Description |
+|--------|------------|-------------|-------------|
+| `validate_service_name(name)` | `name: str` | `tuple[bool, Optional[str]]` | Validate a service name. Returns `(True, None)` on success or `(False, error_message)` on failure. Checks snake_case, reserved names, Python keywords, and existence. |
+| `generate_class_name(service_name)` | `service_name: str` | `str` | Generate a PascalCase class name from the last path segment (e.g. `"v1/user_profiles"` becomes `"UserProfilesService"`). |
+| `generate_template(...)` | See table below | `str` | Generate the full Python source code for a service file. |
+| `create_service(...)` | See table below | `Path` | Create the service directory, write `service.py`, and return the file path. |
+| `delete_service(name, hard)` | `name: str`, `hard: bool` | `Path` | Delete (hard) or soft-disable a service. Returns the service directory path. |
 
 ### `generate_template()` / `create_service()` Parameters
 
-<APIParamTable
-  params={[
-    { name: "name", type: "str", default: "(required)", description: "Service path (e.g. \"v1/users\")" },
-    { name: "description", type: "str", default: "(required)", description: "Service description for the docstring" },
-    { name: "base", type: "str", default: '"crud"', description: "Base template: \"crud\", \"minimal\", \"empty\", or \"webhook\"" },
-    { name: "methods", type: "Optional[list[str]]", default: "None", description: "Override template methods (e.g. [\"get\", \"post\"]). None uses template defaults." },
-    { name: "rpc", type: "bool", default: "False", description: "Add rpc_exposed = True class attribute" },
-    { name: "websocket", type: "bool", default: "False", description: "Add WebSocket route (ws=connect) and ws_connect method" },
-    { name: "auth", type: "bool", default: "False", description: "Add JWT authentication (replaces get with authenticated version)" },
-    { name: "db", type: "bool", default: "False", description: "Add database session imports" },
-    { name: "overwrite", type: "bool", default: "False", description: "Allow overwriting existing service (create_service only)" },
-  ]}
-/>
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `name` | `str` | _(required)_ | Service path (e.g. `"v1/users"`) |
+| `description` | `str` | _(required)_ | Service description for the docstring |
+| `base` | `str` | `"crud"` | Base template: `"crud"`, `"minimal"`, `"empty"`, or `"webhook"` |
+| `methods` | `Optional[list[str]]` | `None` | Override template methods (e.g. `["get", "post"]`). `None` uses template defaults. |
+| `rpc` | `bool` | `False` | Add `rpc_exposed = True` class attribute |
+| `websocket` | `bool` | `False` | Add WebSocket route (`ws=connect`) and `ws_connect` method |
+| `auth` | `bool` | `False` | Add JWT authentication (replaces `get` with authenticated version) |
+| `db` | `bool` | `False` | Add database session imports |
+| `overwrite` | `bool` | `False` | Allow overwriting existing service (`create_service` only) |
 
 ### Base Templates
 
@@ -227,31 +211,25 @@ Base class for webhook receiver services. Handles raw body extraction, signature
 
 ### Constructor
 
-<APIParamTable
-  params={[
-    { name: "acquire", type: "Acquire", default: "(required)", description: "The dependency injection container" },
-  ]}
-/>
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `acquire` | `Acquire` | _(required)_ | The dependency injection container |
 
 ### Class Attributes
 
-<APIParamTable
-  params={[
-    { name: "rpc_exposed", type: "bool", default: "False", description: "Whether this webhook is exposed via RPC (typically left False)" },
-    { name: "events", type: "dict[str, str]", default: "{}", description: "Mapping of event type strings to handler method names" },
-  ]}
-/>
+| Attribute | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `rpc_exposed` | `bool` | `False` | Whether this webhook is exposed via RPC (typically left `False`) |
+| `events` | `dict[str, str]` | `{}` | Mapping of event type strings to handler method names |
 
 ### Methods
 
-<APIParamTable
-  params={[
-    { name: "post(request)", type: "JSONResponse", description: "Async. Webhook entry point registered by the Manager as a POST endpoint. Executes: raw body extraction, verify(), JSON parse, get_event_type(), handler dispatch." },
-    { name: "verify(headers, raw_body)", type: "bool", description: "Verify the webhook signature. Override for platform-specific verification (HMAC-SHA256 for Stripe, SHA-1 for GitHub, etc.). Returns True by default." },
-    { name: "get_event_type(headers, payload)", type: "str", description: "Extract the event type string from the webhook. Override for platform-specific extraction. Returns payload.get(\"type\", \"unknown\") by default." },
-    { name: "on_unhandled_event(event_type, payload, headers)", type: "JSONResponse", description: "Async. Called when an event type has no mapping in self.events. Default: log and return 200 OK with {\"status\": \"ignored\"}." },
-  ]}
-/>
+| Method | Parameters | Return Type | Description |
+|--------|------------|-------------|-------------|
+| `post(request)` | `request: Request` | `JSONResponse` | Async. Webhook entry point registered by the Manager as a POST endpoint. Executes: raw body extraction, `verify()`, JSON parse, `get_event_type()`, handler dispatch. |
+| `verify(headers, raw_body)` | `headers: dict`, `raw_body: bytes` | `bool` | Verify the webhook signature. Override for platform-specific verification (HMAC-SHA256 for Stripe, SHA-1 for GitHub, etc.). Returns `True` by default. |
+| `get_event_type(headers, payload)` | `headers: dict`, `payload: dict` | `str` | Extract the event type string from the webhook. Override for platform-specific extraction. Returns `payload.get("type", "unknown")` by default. |
+| `on_unhandled_event(event_type, payload, headers)` | `event_type: str`, `payload: dict`, `headers: dict` | `JSONResponse` | Async. Called when an event type has no mapping in `self.events`. Default: log and return `200 OK` with `{"status": "ignored"}`. |
 
 ### Response Status Codes
 
@@ -284,34 +262,28 @@ Takes no parameters. Initializes empty connection and organization tracking dict
 
 #### `WebSocketConnection` (dataclass)
 
-<APIParamTable
-  params={[
-    { name: "websocket", type: "WebSocket", description: "The FastAPI WebSocket instance" },
-    { name: "user_id", type: "UUID", description: "User identifier" },
-    { name: "org_id", type: "UUID", description: "Organization identifier" },
-    { name: "channel_id", type: "str", description: "Computed as \"{user_id}_{org_id}\"" },
-    { name: "permissions", type: "list", description: "Permission strings for RBAC filtering" },
-  ]}
-/>
+| Field | Type | Description |
+|-------|------|-------------|
+| `websocket` | `WebSocket` | The FastAPI WebSocket instance |
+| `user_id` | `UUID` | User identifier |
+| `org_id` | `UUID` | Organization identifier |
+| `channel_id` | `str` | Computed as `"{user_id}_{org_id}"` |
+| `permissions` | `list` | Permission strings for RBAC filtering |
 
 #### `WebSocketMessageType` (Enum)
 
-<APIParamTable
-  params={[
-    { name: "CONNECT", type: '"connect"', description: "Connection confirmation" },
-    { name: "SUBSCRIBE", type: '"subscribe"', description: "Channel subscription" },
-    { name: "UNSUBSCRIBE", type: '"unsubscribe"', description: "Channel unsubscription" },
-    { name: "ERROR", type: '"error"', description: "Error notification" },
-    { name: "MESSAGE", type: '"message"', description: "Data message" },
-  ]}
-/>
+| Member | Value | Description |
+|--------|-------|-------------|
+| `CONNECT` | `"connect"` | Connection confirmation |
+| `SUBSCRIBE` | `"subscribe"` | Channel subscription |
+| `UNSUBSCRIBE` | `"unsubscribe"` | Channel unsubscription |
+| `ERROR` | `"error"` | Error notification |
+| `MESSAGE` | `"message"` | Data message |
 
 ### Methods
 
-<APIParamTable
-  params={[
-    { name: "connect(websocket, org_id, user_id, permissions)", type: "None", description: "Async. Accept the WebSocket connection, store it, send connection confirmation, and enter the receive loop. Automatically calls disconnect on WebSocketDisconnect." },
-    { name: "disconnect(channel_id)", type: "None", description: "Async. Remove a connection from tracking and clean up organization mappings." },
-    { name: "broadcast(org_id, data, resource, required_action, exclude_channel)", type: "None", description: "Async. Broadcast a message to all eligible clients in an organization. Only sends to connections whose permissions include \"{resource}_{required_action}\"." },
-  ]}
-/>
+| Method | Parameters | Return Type | Description |
+|--------|------------|-------------|-------------|
+| `connect(websocket, org_id, user_id, permissions)` | `websocket: WebSocket`, `org_id: UUID`, `user_id: UUID`, `permissions: list` | `None` | Async. Accept the WebSocket connection, store it, send connection confirmation, and enter the receive loop. Automatically calls `disconnect` on `WebSocketDisconnect`. |
+| `disconnect(channel_id)` | `channel_id: str` | `None` | Async. Remove a connection from tracking and clean up organization mappings. |
+| `broadcast(org_id, data, resource, required_action, exclude_channel)` | `org_id: UUID`, `data: dict`, `resource: str`, `required_action: str`, `exclude_channel: Optional[str]` | `None` | Async. Broadcast a message to all eligible clients in an organization. Only sends to connections whose permissions include `"{resource}_{required_action}"`. |

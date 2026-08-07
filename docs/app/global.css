@@ -139,46 +139,240 @@
   color: #fff;
 }
 
-/* Inline diagram: resets the <button> chrome and fits the chart to the column;
-   a click opens the enlarged overlay (.mermaid-modal). */
+/* Docs table (components/api-table.tsx). The wrapper owns the frame and the
+   overflow fades; the inner element scrolls. */
+.api-table {
+  position: relative;
+  margin: 18px 0;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.api-table__scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+/* Fades sit above the table but must not swallow clicks or text selection. */
+.api-table::before,
+.api-table::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  z-index: 1;
+}
+.api-table::before {
+  left: 0;
+  background: linear-gradient(to right, var(--panel), transparent);
+}
+.api-table::after {
+  right: 0;
+  background: linear-gradient(to left, var(--panel), transparent);
+}
+.api-table[data-fade-start="true"]::before,
+.api-table[data-fade-end="true"]::after {
+  opacity: 1;
+}
+
+.api-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  /* Let a long description column breathe instead of forcing equal widths. */
+  table-layout: auto;
+  /* The wrapper owns the spacing; the prose margin would otherwise show as a
+     dead band inside the frame. */
+  margin: 0;
+}
+.api-table th,
+.api-table td {
+  padding: 9px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.api-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel2);
+  color: var(--txt);
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line2);
+}
+.api-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.api-table tbody tr:nth-child(even) {
+  background: var(--bg-soft);
+}
+.api-table tbody tr:hover {
+  background: var(--brand-soft);
+}
+/* Nothing in a body cell is held on one line. A single long value — a database
+   URL, a five-argument signature — would otherwise widen the table past the
+   container and push the description column out of sight, which is the column
+   that matters most. Long tokens break instead. */
+.api-table td {
+  overflow-wrap: anywhere;
+}
+/* `anywhere` also lets a column's minimum collapse to one character, which
+   auto layout will happily do — shredding `environment` into `environ/ment`.
+   The floors keep identifier columns intact so only a genuinely oversized
+   token (a database URL) ends up breaking. */
+.api-table td:not(:last-child) {
+  min-width: 16ch;
+}
+.api-table td:last-child {
+  min-width: 26ch;
+}
+.api-table code {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  color: var(--txt);
+}
+.api-table tbody tr:nth-child(even) code {
+  background: var(--panel3);
+}
+
+/* Inline diagram: a preview that stays out of the way. Clicking opens the
+   lightbox (.mermaid-modal) where the chart is actually read. */
 .mermaid-fig {
   appearance: none;
-  border: 0;
-  background: none;
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-soft);
   color: inherit;
   font: inherit;
   width: 100%;
   margin: 24px 0;
-  padding: 0;
+  padding: 16px;
   display: flex;
   justify-content: center;
   cursor: zoom-in;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+.mermaid-fig:hover {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+}
+/* A tall chart shrinks to a narrow strip inside a wide column, which on its
+   own reads as broken rather than as a preview. The label says it is meant to
+   be clicked. */
+.mermaid-fig::after {
+  content: "Click to enlarge";
+  position: absolute;
+  right: 12px;
+  bottom: 9px;
+  font-size: 11px;
+  color: var(--mut);
+  transition: color 0.2s ease;
+}
+.mermaid-fig:hover::after {
+  color: var(--brand-br);
 }
 .mermaid-fig svg {
-  max-width: 100%;
+  /* Mermaid emits width="100%" alongside the viewBox, which *stretches* a
+     narrow chart to the column and multiplies its height. Forcing width back
+     to auto restores the intrinsic size, then the two maxima scale it down
+     preserving the aspect ratio. `!important` beats Mermaid's inline
+     `style="max-width: …px"`, which would otherwise let a wide chart out of
+     the column. */
+  width: auto !important;
   height: auto;
+  max-width: 100% !important;
+  max-height: 26rem;
 }
 
-/* Full-viewport overlay: the diagram opens large (already enlarged) on a dim
-   scrim. `display: grid` + `margin: auto` on the SVG centres it when it fits and
-   never clips the left edge when it overflows (unlike flex centring); the very
-   rare wider-than-viewport chart then scrolls inside the overlay. */
+/* Lightbox. The scrim closes on click; the panel above it holds the zoom
+   controls and a scrolling stage. */
 .mermaid-modal {
   position: fixed;
   inset: 0;
   z-index: 2000;
-  margin: 0;
-  padding: 32px;
-  border: 0;
-  display: grid;
-  overflow: auto;
-  cursor: zoom-out;
-  background: rgba(8, 8, 12, 0.74);
-  backdrop-filter: blur(3px);
+  display: flex;
+  flex-direction: column;
+  /* Near-opaque: charts render on a transparent background, so a lighter
+     scrim lets the page bleed through the gaps between nodes. */
+  background: rgba(8, 8, 12, 0.94);
+  backdrop-filter: blur(4px);
 }
-.mermaid-modal svg {
-  height: 84vh;
-  width: auto;
-  max-width: none;
+.mermaid-modal__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+}
+.mermaid-modal__btn {
+  appearance: none;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--txt);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mermaid-modal__btn:hover:not(:disabled) {
+  border-color: var(--brand);
+  color: var(--brand-br);
+}
+.mermaid-modal__btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.mermaid-modal__zoom {
+  min-width: 56px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--txt2);
+}
+/* The stage scrolls; dragging it pans. */
+.mermaid-modal__stage {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 16px 16px;
+  overscroll-behavior: contain;
+  cursor: grab;
+}
+.mermaid-modal__stage[data-panning="true"] {
+  cursor: grabbing;
+}
+/* Width is set inline from the natural size times the zoom factor; `margin:
+   auto` centres it while it fits and never clips the left edge once it does
+   not (unlike flex centring). */
+.mermaid-modal__canvas {
   margin: auto;
+  /* An opaque sheet under the chart, for the same reason the scrim is opaque. */
+  box-sizing: content-box;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 30px 70px -40px rgba(0, 0, 0, 0.8);
+}
+.mermaid-modal__canvas svg {
+  display: block;
+  width: 100% !important;
+  height: auto;
+  max-width: none !important;
+  max-height: none;
 }
