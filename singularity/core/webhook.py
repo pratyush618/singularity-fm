@@ -45,104 +45,104 @@ from .acquire import Acquire
 
 
 class BaseWebhook:
-  """
-  Base class for webhook receiver services.
-
-  Subclass this, define an ``events`` dict mapping event type strings
-  to handler method names, and override ``verify()`` and ``get_event_type()``.
-
-  The Manager auto-registers the ``post`` method as a POST endpoint.
-  Handler methods receive ``(payload: dict, headers: dict)`` and return
-  a JSON-serializable dict or a ``JSONResponse``.
-  """
-
-  rpc_exposed = False
-  events: dict[str, str] = {}
-
-  def __init__(self, acquire: Acquire):
-    self.acquire = acquire
-
-  async def post(self, request: Request) -> JSONResponse:
     """
-    Webhook entry point. Registered by Manager as POST.
+    Base class for webhook receiver services.
 
-    Flow: raw body → verify → parse JSON → extract event → dispatch handler.
+    Subclass this, define an ``events`` dict mapping event type strings
+    to handler method names, and override ``verify()`` and ``get_event_type()``.
+
+    The Manager auto-registers the ``post`` method as a POST endpoint.
+    Handler methods receive ``(payload: dict, headers: dict)`` and return
+    a JSON-serializable dict or a ``JSONResponse``.
     """
-    headers = dict(request.headers)
-    raw_body = await request.body()
 
-    # Signature verification
-    if not self.verify(headers, raw_body):
-      logger.warning(f"Webhook verification failed for {self.__class__.__name__}")
-      return JSONResponse(status_code=401, content={"error": "Verification failed"})
+    rpc_exposed = False
+    events: dict[str, str] = {}
 
-    # Parse JSON
-    try:
-      payload = await request.json()
-    except Exception:
-      logger.warning(f"Webhook JSON parse failed for {self.__class__.__name__}")
-      return JSONResponse(status_code=400, content={"error": "Invalid JSON payload"})
+    def __init__(self, acquire: Acquire):
+        self.acquire = acquire
 
-    # Extract event type
-    event_type = self.get_event_type(headers, payload)
+    async def post(self, request: Request) -> JSONResponse:
+        """
+        Webhook entry point. Registered by Manager as POST.
 
-    # Look up handler
-    handler_name = self.events.get(event_type)
-    if handler_name is None:
-      return await self.on_unhandled_event(event_type, payload, headers)
+        Flow: raw body → verify → parse JSON → extract event → dispatch handler.
+        """
+        headers = dict(request.headers)
+        raw_body = await request.body()
 
-    handler = getattr(self, handler_name, None)
-    if handler is None:
-      logger.error(f"Webhook {self.__class__.__name__}: event '{event_type}' maps to '{handler_name}' but method does not exist")
-      return JSONResponse(status_code=500, content={"error": "Handler misconfigured"})
+        # Signature verification
+        if not self.verify(headers, raw_body):
+            logger.warning(f"Webhook verification failed for {self.__class__.__name__}")
+            return JSONResponse(status_code=401, content={"error": "Verification failed"})
 
-    # Call handler with error boundary
-    try:
-      result = await handler(payload, headers)
-      if isinstance(result, JSONResponse):
-        return result
-      return JSONResponse(status_code=200, content=result)
-    except Exception:
-      logger.exception(f"Webhook handler {self.__class__.__name__}.{handler_name} raised an exception for event '{event_type}'")
-      return JSONResponse(status_code=500, content={"error": "Internal handler error"})
+        # Parse JSON
+        try:
+            payload = await request.json()
+        except Exception:
+            logger.warning(f"Webhook JSON parse failed for {self.__class__.__name__}")
+            return JSONResponse(status_code=400, content={"error": "Invalid JSON payload"})
 
-  def verify(self, headers: dict, raw_body: bytes) -> bool:
-    """
-    Verify the webhook signature/authenticity.
+        # Extract event type
+        event_type = self.get_event_type(headers, payload)
 
-    Override this to implement platform-specific verification
-    (e.g. HMAC-SHA256 for Stripe, SHA-1 for GitHub).
+        # Look up handler
+        handler_name = self.events.get(event_type)
+        if handler_name is None:
+            return await self.on_unhandled_event(event_type, payload, headers)
 
-    Returns True by default (pass-through for development).
-    """
-    return True
+        handler = getattr(self, handler_name, None)
+        if handler is None:
+            logger.error(f"Webhook {self.__class__.__name__}: event '{event_type}' maps to '{handler_name}' but method does not exist")
+            return JSONResponse(status_code=500, content={"error": "Handler misconfigured"})
 
-  def get_event_type(self, headers: dict, payload: dict) -> str:
-    """
-    Extract the event type string from the webhook.
+        # Call handler with error boundary
+        try:
+            result = await handler(payload, headers)
+            if isinstance(result, JSONResponse):
+                return result
+            return JSONResponse(status_code=200, content=result)
+        except Exception:
+            logger.exception(f"Webhook handler {self.__class__.__name__}.{handler_name} raised an exception for event '{event_type}'")
+            return JSONResponse(status_code=500, content={"error": "Internal handler error"})
 
-    Override this to implement platform-specific extraction.
-    Common patterns:
+    def verify(self, headers: dict, raw_body: bytes) -> bool:
+        """
+        Verify the webhook signature/authenticity.
 
-    - Stripe: ``payload["type"]``
-    - GitHub: ``headers["x-github-event"]``
-    - Slack:  ``payload["event"]["type"]``
+        Override this to implement platform-specific verification
+        (e.g. HMAC-SHA256 for Stripe, SHA-1 for GitHub).
 
-    Returns ``payload.get("type", "unknown")`` by default.
-    """
-    return payload.get("type", "unknown")
+        Returns True by default (pass-through for development).
+        """
+        return True
 
-  async def on_unhandled_event(
-    self,
-    event_type: str,
-    payload: dict,
-    headers: dict,
-  ) -> JSONResponse:
-    """
-    Called when an event type has no mapping in ``self.events``.
+    def get_event_type(self, headers: dict, payload: dict) -> str:
+        """
+        Extract the event type string from the webhook.
 
-    Default: log and return 200 (acknowledge but ignore).
-    Override for custom behaviour (e.g. store for replay, return 400).
-    """
-    logger.info(f"Webhook {self.__class__.__name__}: unhandled event '{event_type}'")
-    return JSONResponse(status_code=200, content={"status": "ignored", "event": event_type})
+        Override this to implement platform-specific extraction.
+        Common patterns:
+
+        - Stripe: ``payload["type"]``
+        - GitHub: ``headers["x-github-event"]``
+        - Slack:  ``payload["event"]["type"]``
+
+        Returns ``payload.get("type", "unknown")`` by default.
+        """
+        return payload.get("type", "unknown")
+
+    async def on_unhandled_event(
+        self,
+        event_type: str,
+        payload: dict,
+        headers: dict,
+    ) -> JSONResponse:
+        """
+        Called when an event type has no mapping in ``self.events``.
+
+        Default: log and return 200 (acknowledge but ignore).
+        Override for custom behaviour (e.g. store for replay, return 400).
+        """
+        logger.info(f"Webhook {self.__class__.__name__}: unhandled event '{event_type}'")
+        return JSONResponse(status_code=200, content={"status": "ignored", "event": event_type})

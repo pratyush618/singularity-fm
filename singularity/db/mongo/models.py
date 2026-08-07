@@ -27,30 +27,30 @@ from pydantic import Field
 
 
 def _utcnow() -> datetime:
-  return datetime.now(timezone.utc)
+    return datetime.now(timezone.utc)
 
 
 class TimestampMixin:
-  """Adds UTC ``created_at`` / ``updated_at`` fields to a document."""
+    """Adds UTC ``created_at`` / ``updated_at`` fields to a document."""
 
-  created_at: datetime = Field(default_factory=_utcnow)
-  updated_at: datetime = Field(default_factory=_utcnow)
+    created_at: datetime = Field(default_factory=_utcnow)
+    updated_at: datetime = Field(default_factory=_utcnow)
 
 
 class TimestampedDocument(Document, TimestampMixin):
-  """Beanie ``Document`` with automatic timestamps.
+    """Beanie ``Document`` with automatic timestamps.
 
-  ``updated_at`` is refreshed by :meth:`save_changes` and :meth:`replace`
-  via the ``before_event`` hook below.
-  """
+    ``updated_at`` is refreshed by :meth:`save_changes` and :meth:`replace`
+    via the ``before_event`` hook below.
+    """
 
-  async def save_changes(self, *args, **kwargs):  # type: ignore[override]
-    self.updated_at = _utcnow()
-    return await super().save_changes(*args, **kwargs)
+    async def save_changes(self, *args, **kwargs):  # type: ignore[override]
+        self.updated_at = _utcnow()
+        return await super().save_changes(*args, **kwargs)
 
-  async def replace(self, *args, **kwargs):  # type: ignore[override]
-    self.updated_at = _utcnow()
-    return await super().replace(*args, **kwargs)
+    async def replace(self, *args, **kwargs):  # type: ignore[override]
+        self.updated_at = _utcnow()
+        return await super().replace(*args, **kwargs)
 
 
 __all__ = ["Document", "TimestampMixin", "TimestampedDocument"]

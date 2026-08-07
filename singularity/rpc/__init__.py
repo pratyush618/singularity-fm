@@ -12,49 +12,49 @@ Usage:
 """
 
 from .exceptions import (
-  RPCError,
-  RPCAccessDenied,
-  RPCRemoteError,
-  RPCServiceNotFound,
-  RPCServiceUnavailable,
-  RPCMethodNotFound,
+    RPCError,
+    RPCAccessDenied,
+    RPCRemoteError,
+    RPCServiceNotFound,
+    RPCServiceUnavailable,
+    RPCMethodNotFound,
 )
 from .models import MethodMeta, LocalServiceEntry, RemoteServiceEntry
 from .registry import RPCRegistry
 from .guard import RPCGuardMiddleware
 from .proxy import (
-  RPCProxy,
-  ServiceProxy,
-  RemoteServiceDescriptor,
-  MicroserviceProxy,
-  MicroserviceServiceProxy,
+    RPCProxy,
+    ServiceProxy,
+    RemoteServiceDescriptor,
+    MicroserviceProxy,
+    MicroserviceServiceProxy,
 )
 from .client import RPCClient, rpc, get_registry
 
 __all__ = [
-  # Exceptions
-  "RPCError",
-  "RPCAccessDenied",
-  "RPCRemoteError",
-  "RPCServiceNotFound",
-  "RPCServiceUnavailable",
-  "RPCMethodNotFound",
-  # Models
-  "MethodMeta",
-  "LocalServiceEntry",
-  "RemoteServiceEntry",
-  # Registry
-  "RPCRegistry",
-  # Guard
-  "RPCGuardMiddleware",
-  # Proxies
-  "RPCProxy",
-  "ServiceProxy",
-  "RemoteServiceDescriptor",
-  "MicroserviceProxy",
-  "MicroserviceServiceProxy",
-  # Client
-  "RPCClient",
-  "rpc",
-  "get_registry",
+    # Exceptions
+    "RPCError",
+    "RPCAccessDenied",
+    "RPCRemoteError",
+    "RPCServiceNotFound",
+    "RPCServiceUnavailable",
+    "RPCMethodNotFound",
+    # Models
+    "MethodMeta",
+    "LocalServiceEntry",
+    "RemoteServiceEntry",
+    # Registry
+    "RPCRegistry",
+    # Guard
+    "RPCGuardMiddleware",
+    # Proxies
+    "RPCProxy",
+    "ServiceProxy",
+    "RemoteServiceDescriptor",
+    "MicroserviceProxy",
+    "MicroserviceServiceProxy",
+    # Client
+    "RPCClient",
+    "rpc",
+    "get_registry",
 ]

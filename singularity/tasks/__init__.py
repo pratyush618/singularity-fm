@@ -24,25 +24,25 @@ Quick Start:
 from .base_task import task, TaskWrapper, get_task_registry
 from .runner import TaskRunner
 from .notifications import (
-  NotificationChannel,
-  NotificationRegistry,
-  CallbackChannel,
-  LogChannel,
-  WebhookChannel,
-  WebhookConfig,
-  WebSocketChannel,
+    NotificationChannel,
+    NotificationRegistry,
+    CallbackChannel,
+    LogChannel,
+    WebhookChannel,
+    WebhookConfig,
+    WebSocketChannel,
 )
 
 __all__ = [
-  "task",
-  "TaskRunner",
-  "TaskWrapper",
-  "get_task_registry",
-  "NotificationChannel",
-  "NotificationRegistry",
-  "CallbackChannel",
-  "LogChannel",
-  "WebhookChannel",
-  "WebhookConfig",
-  "WebSocketChannel",
+    "task",
+    "TaskRunner",
+    "TaskWrapper",
+    "get_task_registry",
+    "NotificationChannel",
+    "NotificationRegistry",
+    "CallbackChannel",
+    "LogChannel",
+    "WebhookChannel",
+    "WebhookConfig",
+    "WebSocketChannel",
 ]

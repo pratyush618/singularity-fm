@@ -7,10 +7,10 @@ from .error import AuthenticationError, DatabaseError, NotFoundError, Validation
 from .logger import log as logger
 
 __all__ = [
-  "deps_cache",
-  "AuthenticationError",
-  "DatabaseError",
-  "NotFoundError",
-  "ValidationError",
-  "logger",
+    "deps_cache",
+    "AuthenticationError",
+    "DatabaseError",
+    "NotFoundError",
+    "ValidationError",
+    "logger",
 ]
