@@ -37,6 +37,10 @@ _users: dict[str, dict] = {
 class UsersService:
   """User management — CRUD with hooks, caching, and exception filters."""
 
+  # Only core verbs and http_exposed entries are reachable over RPC, so a
+  # method has to be declared here even when it is RPC-only.
+  http_exposed = ["get=by_email"]
+
   hooks = {
     "before": {
       "all": [log_request],
